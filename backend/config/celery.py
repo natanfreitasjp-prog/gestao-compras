@@ -21,4 +21,19 @@ app.conf.beat_schedule = {
         "task": "sankhya.importar_pedidos",
         "schedule": crontab(minute="*/15", hour="6-21", day_of_week="1-6"),
     },
+    # Avisos (prazos, follow-up, tarefas, divergências) com lembrete e escalonamento.
+    "acompanhamento-gerar-alertas": {
+        "task": "acompanhamento.gerar_alertas",
+        "schedule": crontab(minute=20, hour="7-19", day_of_week="1-6"),
+    },
+    # E-mails imediatos (avisos críticos, tarefas novas) a cada 5 minutos.
+    "acompanhamento-emails-imediatos": {
+        "task": "acompanhamento.enviar_emails_imediatos",
+        "schedule": crontab(minute="*/5"),
+    },
+    # Resumo diário por e-mail às 8h, dias úteis.
+    "acompanhamento-resumo-diario": {
+        "task": "acompanhamento.resumo_diario",
+        "schedule": crontab(minute=0, hour=8, day_of_week="1-5"),
+    },
 }

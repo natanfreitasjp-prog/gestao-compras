@@ -3,9 +3,10 @@ import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, enviar, type Paginado } from '../api'
 import { useAuth } from '../auth'
+import { Conferencia, Criticidade, DirecionarTarefa, Followups, ItensComRecebimento } from '../componentes/PedidoAcompanhamento'
 import { Botao, Campo, Cartao, classeInput, dataHora, Selo, Titulo } from '../componentes/ui'
 import { FLUXOS } from '../fluxos'
-import { APROVACAO, data, ENTREGA, moeda, NF, numero, SeloPrazo, SeloStatus } from '../status'
+import { APROVACAO, data, ENTREGA, moeda, NF, SeloCriticidade, SeloPrazo, SeloStatus } from '../status'
 import type { PedidoDetalhe as Pedido, RegistroAuditoria, Usuario } from '../tipos'
 
 function Info({ rotulo, children, erp }: { rotulo: string; children: ReactNode; erp?: boolean }) {
@@ -24,7 +25,7 @@ export default function PedidoDetalhe() {
   const { id } = useParams()
   const { usuario, tem } = useAuth()
   const qc = useQueryClient()
-  const [aba, setAba] = useState<'itens' | 'historico'>('itens')
+  const [aba, setAba] = useState<'itens' | 'conferencia' | 'historico'>('itens')
   const { data: p, isLoading } = useQuery({ queryKey: ['pedido', id], queryFn: () => api<Pedido>(`/pedidos/${id}/`) })
 
   if (isLoading || !p) return <p className="text-sm text-slate-500">Carregando…</p>
@@ -46,6 +47,7 @@ export default function PedidoDetalhe() {
           <SeloStatus mapa={APROVACAO} valor={p.status_aprovacao} />
           <SeloStatus mapa={ENTREGA} valor={p.status_entrega} />
           <SeloStatus mapa={NF} valor={p.status_nf} />
+          {p.criticidade_vigente && <SeloCriticidade valor={p.criticidade_vigente} />}
           {p.status_entrega !== 'ENTREGUE' && <SeloPrazo atrasado={p.atrasado} dias={p.dias_atraso} previsao={p.previsao_vigente} />}
         </div>
       </div>
@@ -78,64 +80,29 @@ export default function PedidoDetalhe() {
 
           <div className="mt-4 rounded-lg border border-slate-200 bg-white shadow-sm">
             <div className="flex gap-4 border-b border-slate-100 px-4">
-              {(['itens', 'historico'] as const).map((a) => (
+              {(['itens', 'conferencia', 'historico'] as const).map((a) => (
                 <button key={a} onClick={() => setAba(a)} className={`py-3 text-sm ${aba === a ? 'border-b-2 border-marca font-medium text-marca' : 'text-slate-500'}`}>
-                  {a === 'itens' ? `Itens (${p.itens.length})` : 'Histórico'}
+                  {a === 'itens' ? `Itens (${p.itens.length})` : a === 'conferencia' ? 'Conferência pedido × NF' : 'Histórico'}
                 </button>
               ))}
             </div>
-            <div className="p-4">{aba === 'itens' ? <Itens p={p} /> : <Historico id={p.id} />}</div>
+            <div className="p-4">
+              {aba === 'itens' && <ItensComRecebimento p={p} podeReceber={tem('entregas.editar')} />}
+              {aba === 'conferencia' && <Conferencia p={p} podeJustificar={podeEditar} />}
+              {aba === 'historico' && <Historico id={p.id} />}
+            </div>
           </div>
         </div>
 
         <div className="space-y-4">
+          <Followups p={p} podeRegistrar={tem('followup.criar') && (p.comprador === usuario?.id || tem('pedidos.ver_todos'))} />
+          <Criticidade p={p} podeAlterar={tem('followup.configurar')} />
           <Acompanhamento p={p} podeEditar={podeEditar} onSalvo={atualizado} />
+          {tem('tarefas.atribuir') && <DirecionarTarefa p={p} />}
           {tem('pedidos.atribuir') && <Reatribuir p={p} onSalvo={atualizado} />}
-          <Cartao titulo="Follow-up">
-            <p className="text-sm text-slate-500">Registro de contatos com o fornecedor, linha do tempo e próxima data de acompanhamento entram na Fase 2.</p>
-          </Cartao>
         </div>
       </div>
     </>
-  )
-}
-
-function Itens({ p }: { p: Pedido }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="text-xs uppercase text-slate-500">
-          <tr>
-            <th className="py-1 pr-3">#</th>
-            <th className="py-1 pr-3">Produto</th>
-            <th className="py-1 pr-3 text-right">Pedida</th>
-            <th className="py-1 pr-3 text-right">Entregue</th>
-            <th className="py-1 pr-3 text-right">Saldo</th>
-            <th className="py-1 pr-3 text-right">Unitário</th>
-            <th className="py-1 pr-3 text-right">Total</th>
-            <th className="py-1">Situação</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {p.itens.map((i) => (
-            <tr key={i.id}>
-              <td className="py-1.5 pr-3 text-slate-400">{i.sequencia}</td>
-              <td className="py-1.5 pr-3">
-                {i.descricao}
-                <div className="text-xs text-slate-400">cód. {i.produto_codigo ?? '—'} · {i.unidade}</div>
-              </td>
-              <td className="py-1.5 pr-3 text-right tabular-nums">{numero(i.quantidade_pedida)}</td>
-              <td className="py-1.5 pr-3 text-right tabular-nums">{numero(i.quantidade_entregue)}</td>
-              <td className={`py-1.5 pr-3 text-right tabular-nums ${Number(i.saldo) > 0 ? 'font-semibold text-orange-600' : ''}`}>{numero(i.saldo)}</td>
-              <td className="py-1.5 pr-3 text-right tabular-nums">{moeda(i.valor_unitario)}</td>
-              <td className="py-1.5 pr-3 text-right tabular-nums">{moeda(i.valor_total)}</td>
-              <td className="py-1.5"><SeloStatus mapa={ENTREGA} valor={i.status_item} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-3 text-xs text-slate-500">Conferência com recebimento e nota fiscal por item: Fase 2.</p>
-    </div>
   )
 }
 

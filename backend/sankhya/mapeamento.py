@@ -77,6 +77,16 @@ LIBERACAO = Entidade(
     campos=("NUCHAVE", "TABELA", "SEQUENCIA", "DHSOLICIT", "DHLIB", "REPROVADO"),
 )
 
+# Itens da nota de entrada usam a mesma entidade ItemNota (TGFITE).
+
+# Ligação nota de entrada -> pedido de origem, item a item (TGFVAR).
+VINCULO_PEDIDO_NOTA = Entidade(
+    nome="CompraVendavariosPedido", tabela="TGFVAR", chave=("NUNOTA", "SEQUENCIA", "NUNOTAORIG", "SEQUENCIAORIG"),
+    campos=("NUNOTA", "SEQUENCIA", "NUNOTAORIG", "SEQUENCIAORIG", "QTDATENDIDA"),
+)
+
 # Situação do pedido no Sankhya (TGFCAB.STATUSNOTA) — usada quando não há
 # registro de liberação (TSILIB). L = liberada/confirmada.
 STATUSNOTA_APROVADO = {"L"}
+# Nota de entrada confirmada (lançada) no Sankhya.
+STATUSNOTA_CONFIRMADA = {"L"}

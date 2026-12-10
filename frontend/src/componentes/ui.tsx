@@ -73,3 +73,6 @@ export function dataHora(iso: string | null | undefined) {
   if (!iso) return '—'
   return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 }
+
+// Mesmo estilo do campo, sem largura fixa (para usar com w-40, flex-1 etc.).
+export const classeInputLivre = classeInput.replace('w-full ', '')

@@ -38,6 +38,8 @@ INSTALLED_APPS = [
     "sankhya",
     "cadastros",
     "pedidos",
+    "acompanhamento",
+    "tarefas",
 ]
 
 MIDDLEWARE = [
@@ -104,6 +106,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
+    "EXCEPTION_HANDLER": "core.excecoes.tratar",
 }
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
@@ -141,3 +144,16 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
+
+# --- E-mail dos avisos (imediato para críticos, resumo diário às 8h) ---
+# Sem EMAIL_HOST configurado, os e-mails só aparecem no console (desenvolvimento).
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Compras <nao-responda@localhost>")
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")

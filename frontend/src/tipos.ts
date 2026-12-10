@@ -90,6 +90,9 @@ export interface PedidoLista {
   atualizado_em: string
   exemplo: boolean
   fluxo: string
+  criticidade_vigente: string
+  proximo_followup: string | null
+  ultimo_followup_em: string | null
 }
 
 export interface ItemPedido {
@@ -106,6 +109,9 @@ export interface ItemPedido {
   valor_total: string
   status_item: string
   cancelado: boolean
+  quantidade_recebida_fisica: string
+  quantidade_atendida: string
+  previsao_interna: string | null
 }
 
 export interface PedidoDetalhe extends PedidoLista {
@@ -121,6 +127,8 @@ export interface PedidoDetalhe extends PedidoLista {
   codigo_comprador_sankhya: string
   comprador_definido_manualmente: boolean
   atualizado_por_nome: string | null
+  criticidade: string
+  criticidade_manual: string
 }
 
 export interface Top {
@@ -149,4 +157,152 @@ export interface Produto {
   origem: string
   sincronizado_em: string | null
   pedidos_abertos: number
+}
+
+export interface Followup {
+  id: number
+  pedido: string
+  usuario: number
+  usuario_nome: string
+  registrado_em: string
+  canal: string
+  canal_nome: string
+  fornecedor_retornou: boolean
+  retorno: string
+  dificuldade: string
+  previsao_anterior: string | null
+  previsao_nova: string | null
+  justificativa: string
+  proxima_data: string | null
+  criticidade_no_registro: string
+  itens: string[]
+  mudou_previsao: boolean
+  completo: boolean
+}
+
+export interface Recebimento {
+  id: number
+  item: string
+  item_sequencia: number
+  item_descricao: string
+  quantidade: string
+  data_recebimento: string
+  usuario_nome: string
+  registrado_em: string
+  observacao: string
+}
+
+export interface Divergencia {
+  id: number
+  tipo: string
+  tipo_nome: string
+  pedido: string
+  pedido_numero: string
+  item_sequencia: number | null
+  item_descricao: string | null
+  nota_numero: string | null
+  esperado: string
+  encontrado: string
+  responsavel: number | null
+  responsavel_nome: string | null
+  status: 'ABERTA' | 'JUSTIFICADA' | 'RESOLVIDA'
+  criada_em: string
+  encerrada_em: string | null
+  justificativa: string
+}
+
+export interface LinhaConferencia {
+  item: string
+  sequencia: number
+  descricao: string
+  unidade: string
+  pedido: string
+  valor_unitario: string
+  recebido_fisico: string
+  atendido_erp: string
+  em_nf: string | number
+  saldo: string
+  status_item: string
+  notas: { nota: string; top: number | null; data: string | null; confirmada: boolean; quantidade: string; valor_unitario: string; unidade: string }[]
+}
+
+export interface Aviso {
+  id: number
+  tipo: string
+  tipo_nome: string
+  titulo: string
+  mensagem: string
+  cor: 'VERMELHO' | 'LARANJA' | 'AMARELO' | 'AZUL'
+  critico: boolean
+  estado: 'ABERTO' | 'CIENTE' | 'ESCALADO' | 'RESOLVIDO'
+  estado_nome: string
+  responsavel: number | null
+  responsavel_nome: string | null
+  pedido: string | null
+  tarefa: string | null
+  link: string
+  criado_em: string
+  adiado_ate: string | null
+  eventos?: { id: number; tipo: string; tipo_nome: string; registrado_em: string; usuario_nome: string | null; texto: string }[]
+}
+
+export interface Notificacao {
+  id: number
+  titulo: string
+  texto: string
+  link: string
+  cor: string
+  imediata: boolean
+  criada_em: string
+  lida_em: string | null
+}
+
+export interface Tarefa {
+  id: string
+  titulo: string
+  descricao: string
+  responsavel: number
+  responsavel_nome: string
+  solicitante: number
+  solicitante_nome: string
+  prazo: string
+  prioridade: string
+  criticidade: string
+  status: string
+  categoria: string
+  pedido: string | null
+  pedido_numero: string | null
+  fornecedor_nome: string | null
+  observacoes: string
+  exige_aprovacao: boolean
+  exige_followup: boolean
+  ciente_em: string | null
+  iniciada_em: string | null
+  concluida_em: string | null
+  atribuida_em: string
+  followup_evidencia: number | null
+  justificativa_conclusao: string
+  atrasada: boolean
+  aberta: boolean
+  criado_em: string
+  comentarios?: { id: number; usuario_nome: string; texto: string; registrado_em: string }[]
+  atribuicoes?: { id: number; anterior_nome: string | null; novo_nome: string; usuario_nome: string; motivo: string; registrado_em: string }[]
+}
+
+export interface IndicadoresComprador {
+  usuario: number
+  nome: string
+  pedidos_abertos: number
+  followups_registrados: number
+  followups_em_dia_pct: number | null
+  followups_vencidos: number
+  qualidade_followup_pct: number | null
+  pedidos_atrasados: number
+  entregas_no_prazo_pct: number | null
+  tarefas_concluidas: number
+  tarefas_no_prazo_pct: number | null
+  tarefas_atrasadas: number
+  horas_ate_ciencia: number | null
+  avisos_escalados: number
+  mudancas_de_previsao: number
 }

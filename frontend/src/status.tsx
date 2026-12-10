@@ -17,6 +17,38 @@ export const NF: Record<string, [string, 'cinza' | 'verde']> = {
   LANCADA: ['NF lançada', 'verde'],
 }
 
+export const CRITICIDADE: Record<string, [string, 'vermelho' | 'laranja' | 'amarelo' | 'cinza']> = {
+  CRITICA: ['Crítica', 'vermelho'],
+  ALTA: ['Alta', 'laranja'],
+  MEDIA: ['Média', 'amarelo'],
+  BAIXA: ['Baixa', 'cinza'],
+}
+
+export const COR_AVISO: Record<string, 'vermelho' | 'laranja' | 'amarelo' | 'azul'> = {
+  VERMELHO: 'vermelho', LARANJA: 'laranja', AMARELO: 'amarelo', AZUL: 'azul',
+}
+
+export const STATUS_TAREFA: Record<string, [string, 'cinza' | 'azul' | 'amarelo' | 'laranja' | 'verde']> = {
+  NAO_INICIADA: ['Não iniciada', 'cinza'],
+  EM_ANDAMENTO: ['Em andamento', 'azul'],
+  AGUARDANDO_TERCEIROS: ['Aguardando terceiros', 'amarelo'],
+  AGUARDANDO_APROVACAO: ['Aguardando aprovação', 'laranja'],
+  CONCLUIDA: ['Concluída', 'verde'],
+  CANCELADA: ['Cancelada', 'cinza'],
+}
+
+export const PRIORIDADE: Record<string, [string, 'vermelho' | 'laranja' | 'azul' | 'cinza']> = {
+  URGENTE: ['Urgente', 'vermelho'],
+  ALTA: ['Alta', 'laranja'],
+  NORMAL: ['Normal', 'azul'],
+  BAIXA: ['Baixa', 'cinza'],
+}
+
+export function SeloCriticidade({ valor }: { valor: string }) {
+  if (!valor) return <span className="text-slate-400">—</span>
+  return <SeloStatus mapa={CRITICIDADE} valor={valor} />
+}
+
 export function SeloStatus({ mapa, valor }: { mapa: Record<string, [string, string]>; valor: string }) {
   const [rotulo, cor] = mapa[valor] ?? [valor, 'cinza']
   return <Selo cor={cor as never}>{rotulo}</Selo>
