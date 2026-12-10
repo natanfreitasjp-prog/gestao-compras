@@ -1,1 +1,117 @@
-# gestao-compras
+# Gestão de Compras e Suprimentos
+
+Sistema web do departamento de Compras e Suprimentos: acompanhamento de pedidos
+importados do Sankhya (somente leitura), follow-up, fornecedores, tarefas,
+indicadores e relatórios.
+
+O planejamento validado (arquitetura, banco, permissões, integração Sankhya,
+telas e fases) está no documento de planejamento do projeto.
+
+## Stack
+
+| Camada | Tecnologia |
+| --- | --- |
+| Front-end | React + TypeScript (Vite), Tailwind, TanStack Query |
+| API | Python 3.12, Django 5.2 LTS, Django REST Framework |
+| Banco | PostgreSQL 16 |
+| Filas e rotinas | Celery + Redis (Celery Beat para agendamentos) |
+| Login | Google (Workspace da empresa), restrito ao domínio |
+| Integração | API Gateway oficial do Sankhya, OAuth 2.0, somente leitura |
+| Hospedagem prevista | Google Cloud (Cloud Run, Cloud SQL, Cloud Storage) |
+
+## Estrutura
+
+```
+backend/
+  config/     configurações, URLs, Celery
+  core/       modelos base, auditoria imutável, contexto da requisição
+  contas/     usuários, perfis, permissões, login Google
+  sankhya/    cliente da API Sankhya (leitura), execuções e erros de sincronização
+  tests/      testes automatizados (pytest)
+frontend/
+  src/        telas React (login, layout com os 14 módulos, usuários, integração)
+```
+
+## Como rodar localmente
+
+### Opção 1: Docker (recomendado)
+
+1. Instale o Docker Desktop.
+2. Copie `.env.example` para `.env` e preencha (pelo menos `GOOGLE_ALLOWED_DOMAINS`).
+3. `docker compose up --build`
+4. Crie o primeiro coordenador:
+   `docker compose exec api python manage.py criar_coordenador seu.email@empresa.com.br --nome Seu --sobrenome Nome`
+5. Abra http://localhost:5173
+
+### Opção 2: sem Docker
+
+Requer Python 3.12+, Node 22+, PostgreSQL 16 e Redis rodando localmente.
+
+```bash
+cp .env.example .env            # e preencha
+python -m venv .venv && . .venv/bin/activate
+pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+cd backend
+python manage.py migrate
+python manage.py criar_coordenador seu.email@empresa.com.br
+python manage.py runserver                 # API em :8000
+celery -A config worker -l info            # em outro terminal
+celery -A config beat -l info              # em outro terminal (rotinas agendadas)
+cd ../frontend && npm install && npm run dev   # front em :5173
+```
+
+### Testes
+
+```bash
+cd backend && pytest
+```
+
+## Login
+
+- Produção: botão "Entrar com Google". Só passam e-mails verificados do(s)
+  domínio(s) em `GOOGLE_ALLOWED_DOMAINS` **e** cadastrados pelo coordenador em
+  Administração > Usuários.
+- Desenvolvimento: com `DEBUG=true` e `LOGIN_DESENVOLVIMENTO=true` aparece
+  "Entrar sem Google" (só e-mail). Essa rota responde 404 em produção.
+
+Para criar o `GOOGLE_CLIENT_ID`: Google Cloud Console > APIs e serviços >
+Credenciais > Criar credenciais > ID do cliente OAuth > Aplicativo da Web, com
+origem autorizada `http://localhost:5173` (e o domínio de produção depois).
+
+## Integração Sankhya
+
+Somente leitura. O cliente (`backend/sankhya/cliente.py`) só aceita serviços de
+consulta (`loadRecords`, `loadRecord`, `loadView`) e recusa qualquer gravação.
+
+Credenciais no `.env`:
+
+- `SANKHYA_CLIENT_ID` e `SANKHYA_CLIENT_SECRET`: Portal do Desenvolvedor >
+  solução privada > componente do tipo Integrações (sandbox e produção).
+- `SANKHYA_X_TOKEN`: Sankhya Om > Configurações Gateway > Cadastrar aplicação.
+- `SANKHYA_ENV`: `sandbox` ou `producao` (as credenciais precisam ser do mesmo ambiente).
+
+A tela Integração Sankhya tem o botão "Testar conexão agora", e o worker
+verifica a conexão a cada hora.
+
+## Regras que o código garante
+
+- **Histórico imutável**: a tabela de auditoria tem gatilho no PostgreSQL que
+  recusa UPDATE, DELETE e TRUNCATE.
+- **Quem fez o quê**: toda alteração de modelos auditados grava usuário, IP,
+  data/hora, campo, valor anterior, valor novo e motivo.
+- **Nada é apagado**: usuários e registros são desativados ou cancelados.
+- **Dado do ERP protegido**: campos de origem Sankhya só mudam pela sincronização.
+- **Permissões no servidor**: cada rota exige a permissão do módulo/ação; ação
+  não mapeada é negada.
+
+## Fases
+
+- [x] Fase 0: estrutura, login Google, perfis e permissões, auditoria, cliente Sankhya
+- [ ] Fase 1: importação de pedidos com itens, catálogo de produtos, fornecedores, Dashboard
+- [ ] Fase 2: follow-up, confronto pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas
+- [ ] Fase 3: Vendor List, homologação, documentos, captação e metas
+- [ ] Fase 4: requisições, contratos e locações, entregas, calendário
+- [ ] Fase 5: indicadores, ranking, relatórios Excel/PDF
+- [ ] Fase 6: requisições, aprovações e financeiro do Sankhya, conciliação, monitoramento
+
+Dados de teste em homologação são sempre marcados como EXEMPLO.
