@@ -1,0 +1,28 @@
+// Menu lateral: os 14 módulos do sistema, com a permissão para ver e a fase
+// em que cada um fica pronto (conforme o planejamento validado).
+
+export interface Modulo {
+  chave: string
+  titulo: string
+  caminho: string
+  permissao: string
+  fase: number
+  pronto: boolean
+}
+
+export const MODULOS: Modulo[] = [
+  { chave: 'dashboard', titulo: 'Dashboard gerencial', caminho: '/', permissao: 'dashboard.ver', fase: 1, pronto: false },
+  { chave: 'pedidos', titulo: 'Pedidos de compra', caminho: '/pedidos', permissao: 'pedidos.ver', fase: 1, pronto: false },
+  { chave: 'followup', titulo: 'Follow-up de pedidos', caminho: '/followup', permissao: 'followup.ver', fase: 2, pronto: false },
+  { chave: 'requisicoes', titulo: 'Requisições de compra', caminho: '/requisicoes', permissao: 'requisicoes.ver', fase: 4, pronto: false },
+  { chave: 'vendor', titulo: 'Vendor List', caminho: '/fornecedores', permissao: 'fornecedores.ver', fase: 3, pronto: false },
+  { chave: 'homologacao', titulo: 'Homologação e cadastro', caminho: '/homologacao', permissao: 'fornecedores.ver', fase: 3, pronto: false },
+  { chave: 'captacao', titulo: 'Captação de fornecedores', caminho: '/captacao', permissao: 'captacao.ver', fase: 3, pronto: false },
+  { chave: 'contratos', titulo: 'Contratos e locações', caminho: '/contratos', permissao: 'contratos.ver', fase: 4, pronto: false },
+  { chave: 'entregas', titulo: 'Controle de entregas', caminho: '/entregas', permissao: 'entregas.ver', fase: 4, pronto: false },
+  { chave: 'tarefas', titulo: 'Gestão de tarefas', caminho: '/tarefas', permissao: 'tarefas.ver', fase: 2, pronto: false },
+  { chave: 'indicadores', titulo: 'Indicadores de desempenho', caminho: '/indicadores', permissao: 'indicadores.ver', fase: 5, pronto: false },
+  { chave: 'relatorios', titulo: 'Relatórios', caminho: '/relatorios', permissao: 'relatorios.ver', fase: 5, pronto: false },
+  { chave: 'sankhya', titulo: 'Integração Sankhya', caminho: '/integracao', permissao: 'sankhya.ver', fase: 0, pronto: true },
+  { chave: 'admin', titulo: 'Administração e usuários', caminho: '/admin/usuarios', permissao: 'admin.ver', fase: 0, pronto: true },
+]
