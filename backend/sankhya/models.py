@@ -72,3 +72,61 @@ class SyncRegistro(models.Model):
     class Meta:
         ordering = ["-recebido_em"]
         indexes = [models.Index(fields=["entidade", "codigo_sankhya", "recebido_em"])]
+
+
+class Pulso(models.Model):
+    """Último sinal de vida de um processo (ex.: o worker rodando a tarefa agendada pelo beat)."""
+
+    nome = models.CharField(max_length=40, primary_key=True)
+    em = models.DateTimeField()
+
+    @classmethod
+    def bater(cls, nome):
+        from django.utils import timezone
+
+        cls.objects.update_or_create(nome=nome, defaults={"em": timezone.now()})
+
+
+class Conciliacao(models.Model):
+    """Comparação noturna entre o Sankhya e o sistema (pedidos, notas, requisições, fornecedores)."""
+
+    class Situacao(models.TextChoices):
+        EM_ANDAMENTO = "EM_ANDAMENTO", "Em andamento"
+        OK = "OK", "Sem divergências"
+        CORRIGIDA = "CORRIGIDA", "Divergências corrigidas"
+        DIVERGENTE = "DIVERGENTE", "Com divergências"
+        FALHA = "FALHA", "Falha"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gatilho = models.CharField(max_length=10, choices=SyncExecucao.Gatilho.choices)
+    disparado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    ambiente = models.CharField(max_length=10)
+    iniciada_em = models.DateTimeField(auto_now_add=True, db_index=True)
+    finalizada_em = models.DateTimeField(null=True, blank=True)
+    janela_dias = models.PositiveIntegerField(default=90)
+    situacao = models.CharField(max_length=20, choices=Situacao.choices, default=Situacao.EM_ANDAMENTO)
+    mensagem = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-iniciada_em"]
+
+
+class ConciliacaoItem(models.Model):
+    conciliacao = models.ForeignKey(Conciliacao, on_delete=models.PROTECT, related_name="itens")
+    verificacao = models.CharField(max_length=40)
+    titulo = models.CharField(max_length=120)
+    erp = models.PositiveIntegerField(default=0, help_text="Registros no Sankhya")
+    sistema = models.PositiveIntegerField(default=0, help_text="Registros no sistema")
+    faltando = models.JSONField(default=list, help_text="No Sankhya e não no sistema (amostra)")
+    sobrando = models.JSONField(default=list, help_text="No sistema e não no Sankhya (amostra)")
+    diferentes = models.JSONField(default=list, help_text="Valores diferentes (amostra)")
+    total_faltando = models.PositiveIntegerField(default=0)
+    total_sobrando = models.PositiveIntegerField(default=0)
+    total_diferentes = models.PositiveIntegerField(default=0)
+    corrigidos = models.PositiveIntegerField(default=0)
+    pendentes = models.PositiveIntegerField(default=0, help_text="Divergências que continuam depois da correção")
+
+    class Meta:
+        ordering = ["id"]

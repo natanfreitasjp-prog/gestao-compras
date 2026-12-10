@@ -61,7 +61,7 @@ def sincronizar(request):
     Sem entidades, importa tudo na ordem (cadastros e depois pedidos)."""
     from .tasks import importar_manual
 
-    nomes = request.data.get("entidades") or importacao.ORDEM
+    nomes = request.data.get("entidades") or importacao.ordem_ativa()
     invalidas = [n for n in nomes if n not in importacao.IMPORTADORES]
     if invalidas:
         return Response({"detail": f"Entidades inválidas: {', '.join(invalidas)}"}, status=400)
@@ -105,3 +105,55 @@ class TopViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateMo
         "update": "sankhya.configurar",
         "partial_update": "sankhya.configurar",
     }
+
+
+# ---------------- Fase 6: monitoramento e conciliação ----------------
+from . import monitoramento  # noqa: E402
+from .models import Conciliacao, ConciliacaoItem  # noqa: E402
+
+
+class ConciliacaoItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ConciliacaoItem
+        fields = [
+            "verificacao", "titulo", "erp", "sistema", "faltando", "sobrando", "diferentes", "total_faltando",
+            "total_sobrando", "total_diferentes", "corrigidos", "pendentes",
+        ]
+
+
+class ConciliacaoSerializer(serializers.ModelSerializer):
+    itens = ConciliacaoItemSerializer(many=True, read_only=True)
+    disparado_por_nome = serializers.StringRelatedField(source="disparado_por", default=None)
+    situacao_nome = serializers.CharField(source="get_situacao_display", read_only=True)
+
+    class Meta:
+        model = Conciliacao
+        fields = [
+            "id", "gatilho", "disparado_por_nome", "ambiente", "iniciada_em", "finalizada_em", "janela_dias",
+            "situacao", "situacao_nome", "mensagem", "itens",
+        ]
+
+
+@api_view(["GET"])
+@permission_classes([requer("sankhya.ver")])
+def painel_monitoramento(request):
+    d = monitoramento.painel()
+    d["conciliacao"] = ConciliacaoSerializer(d["conciliacao"]).data if d["conciliacao"] else None
+    return Response(d)
+
+
+@api_view(["GET"])
+@permission_classes([requer("sankhya.ver")])
+def conciliacao_detalhe(request, pk):
+    from django.shortcuts import get_object_or_404
+
+    return Response(ConciliacaoSerializer(get_object_or_404(Conciliacao.objects.prefetch_related("itens"), pk=pk)).data)
+
+
+@api_view(["POST"])
+@permission_classes([requer("sankhya.sincronizar")])
+def conciliar_agora(request):
+    from .tasks import conciliar
+
+    conciliar.delay(request.user.pk)
+    return Response({"detail": "Conciliação iniciada. O resultado aparece nesta tela em alguns minutos."}, status=202)

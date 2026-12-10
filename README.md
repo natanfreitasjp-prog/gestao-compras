@@ -18,7 +18,7 @@ telas e fases) está no documento de planejamento do projeto.
 | Login | Google (Workspace da empresa), restrito ao domínio |
 | Integração | API Gateway oficial do Sankhya, OAuth 2.0, somente leitura |
 | Relatórios | Excel com openpyxl, PDF com WeasyPrint (no Docker a imagem já instala Pango e a fonte DejaVu) |
-| Hospedagem prevista | Google Cloud (Cloud Run, Cloud SQL, Cloud Storage) |
+| Hospedagem prevista | Google Cloud (Cloud Run, Cloud SQL, Memorystore, Cloud Storage), veja [DEPLOY.md](DEPLOY.md) |
 
 ## Estrutura
 
@@ -237,6 +237,33 @@ e-mails imediatos a cada 5 minutos e resumo diário às 8h (dias úteis).
   filtros, o texto dos filtros, quem gerou e quando. O perfil Consulta vê a
   prévia mas não exporta. Cada relatório só aparece para quem vê o módulo dele.
 
+## Integração completa (Fase 6)
+
+- **Liberações** (aba "Aprovação e financeiro" do pedido): cada liberação do
+  Sankhya (TSILIB) com quem libera, quando foi pedida e há quantos dias espera.
+  Vale para pedidos e requisições.
+- **Financeiro do pedido** (TGFFIN): parcelas a pagar do pedido e das notas
+  ligadas a ele, com vencimento, baixa e totais pago, a vencer e vencido. Só é
+  lido com `SANKHYA_LER_FINANCEIRO=true`, depois de liberar o acesso do
+  usuário de integração ao financeiro. Atualiza a cada hora.
+- **Reimportar um pedido**: o coordenador busca de novo no Sankhya um pedido,
+  as notas de entrada ligadas e o financeiro, direto da tela do pedido.
+- **Conciliação noturna** (2h30): compara pedidos, notas de entrada e
+  requisições dos últimos 90 dias (`SANKHYA_CONCILIACAO_DIAS`) e os
+  fornecedores ativos. O que falta ou tem valor diferente é reimportado na
+  hora. O que existe só no sistema fica apontado, porque nada é apagado.
+- **Monitoramento** (Integração Sankhya): banco, Redis, sinal das rotinas
+  agendadas, situação de cada rotina (em dia, atrasada, falhando), falhas e
+  erros nas últimas 24h e o histórico das conciliações.
+- **Avisos ao coordenador**: 3 falhas seguidas da mesma rotina, ou conciliação
+  com divergência ou falha, geram aviso no sino e por e-mail (uma vez por
+  ocorrência).
+- **Produção**: o `Dockerfile` da raiz gera uma imagem única (telas + API) que
+  também roda o worker, o beat e as migrações. Documentos vão para um bucket
+  privado do Cloud Storage (`GS_BUCKET_NAME`). Antes da virada, rode
+  `python manage.py verificar_implantacao --sankhya`. O passo a passo está em
+  [DEPLOY.md](DEPLOY.md).
+
 ### Dados de exemplo
 
 Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
@@ -246,7 +273,7 @@ python manage.py carregar_exemplo
 ```
 
 Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas). O comando
-também cria follow-ups, tarefas, avisos, requisições, contratos, locações, rotinas e metas de EXEMPLO.
+também cria follow-ups, tarefas, avisos, requisições, contratos, locações, rotinas, metas, liberações e parcelas de EXEMPLO.
 
 ## Regras que o código garante
 
@@ -267,6 +294,7 @@ também cria follow-ups, tarefas, avisos, requisições, contratos, locações, 
 - [x] Fase 3: Vendor List, homologação, documentos, captação e metas
 - [x] Fase 4: requisições, contratos e locações, entregas, calendário, rotinas
 - [x] Fase 5: indicadores, ranking, metas, relatórios Excel/PDF
-- [ ] Fase 6: requisições, aprovações e financeiro do Sankhya, conciliação, monitoramento
+- [x] Fase 6: liberações e financeiro do Sankhya, conciliação, monitoramento, preparação para produção
+  (falta a virada: uma semana de sincronização em produção sem divergências)
 
 Dados de teste em homologação são sempre marcados como EXEMPLO.

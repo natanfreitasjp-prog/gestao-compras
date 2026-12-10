@@ -10,3 +10,4 @@ frontend/dist/
 celerybeat-schedule*
 .DS_Store
 dump.rdb
+backend/frontend_dist/

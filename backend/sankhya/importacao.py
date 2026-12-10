@@ -23,7 +23,8 @@ from contas.models import Usuario
 from core import contexto
 from core.models import OrigemDado
 from pedidos.models import (
-    NotaFiscalEntrada, NotaFiscalItem, PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega,
+    LiberacaoSankhya, NotaFiscalEntrada, NotaFiscalItem, ParcelaFinanceira, PedidoCompra, PedidoItem,
+    StatusAprovacao, StatusEntrega,
 )
 
 from . import mapeamento as m
@@ -107,6 +108,12 @@ def _id_por_codigo(modelo, codigo) -> Any:
 
 
 # ---------------- importadores ----------------
+def _so(imp) -> str:
+    """Filtro extra quando a importação é de registros específicos (ex.: um pedido)."""
+    so = getattr(imp, "so", None)
+    return f" AND this.NUNOTA IN ({','.join(str(int(n)) for n in so)})" if so else ""
+
+
 class Importador:
     nome = ""
     entidade: m.Entidade
@@ -257,7 +264,7 @@ class ImportadorPedido(Importador):
     def criterio(self, desde):
         expr, params = super().criterio(desde)
         tops = ",".join(str(int(t)) for t in self.tops)
-        filtro = f"this.CODTIPOPER IN ({tops})"
+        filtro = f"this.CODTIPOPER IN ({tops})" + _so(self)
         return (f"{filtro} AND {expr}" if expr else filtro), params
 
     def executar(self, desde):
@@ -334,6 +341,7 @@ class ImportadorPedido(Importador):
                 libs.setdefault(texto(r.get("NUCHAVE")), []).append(r)
         except ErroSankhya as ex:
             self.erro(f"Não foi possível ler as liberações (TSILIB): {ex}. Usando a situação do pedido.")
+        gravar_liberacoes(self, libs, "pedido")
         for nunota in map(str, nunotas):
             status, quando = status_aprovacao(libs.get(nunota, []), cabecalhos.get(nunota, {}))
             p = PedidoCompra.objects.filter(codigo_sankhya=nunota).first()
@@ -375,7 +383,7 @@ class ImportadorNotaEntrada(Importador):
 
     def criterio(self, desde):
         expr, params = super().criterio(desde)
-        filtro = f"this.CODTIPOPER IN ({','.join(str(int(t)) for t in self.tops)})"
+        filtro = f"this.CODTIPOPER IN ({','.join(str(int(t)) for t in self.tops)})" + _so(self)
         return (f"{filtro} AND {expr}" if expr else filtro), params
 
     def valores(self, r):
@@ -466,7 +474,7 @@ class ImportadorRequisicao(Importador):
 
     def criterio(self, desde):
         expr, params = super().criterio(desde)
-        filtro = f"this.CODTIPOPER IN ({','.join(str(int(t)) for t in self.tops)})"
+        filtro = f"this.CODTIPOPER IN ({','.join(str(int(t)) for t in self.tops)})" + _so(self)
         return (f"{filtro} AND {expr}" if expr else filtro), params
 
     def valores(self, r):
@@ -539,6 +547,7 @@ class ImportadorRequisicao(Importador):
                 libs.setdefault(texto(r.get("NUCHAVE")), []).append(r)
         except ErroSankhya as ex:
             self.erro(f"Não foi possível ler as liberações (TSILIB): {ex}. Usando a situação da requisição.")
+        gravar_liberacoes(self, libs, "requisicao")
         for nunota in map(str, nunotas):
             status, quando = status_aprovacao(libs.get(nunota, []), cabecalhos.get(nunota, {}))
             req = Requisicao.objects.filter(codigo_sankhya=nunota).first()
@@ -564,6 +573,88 @@ class ImportadorRequisicao(Importador):
                 codigo_sankhya=f"{texto(r.get('NUNOTA'))}-{texto(r.get('SEQUENCIA'))}").first()
             if item_req and item_ped:
                 item_req.itens_pedido.add(item_ped)
+
+
+def _nomes_usuarios(cliente, codigos) -> dict[str, str]:
+    codigos = sorted({c for c in codigos if c and c != "0"})
+    if not codigos:
+        return {}
+    e = m.USUARIO_SANKHYA
+    try:
+        regs = cliente.carregar_todos(e.nome, list(e.campos), criterio=f"this.CODUSU IN ({','.join(map(str, map(int, codigos)))})")
+        return {texto(r.get("CODUSU")): texto(r.get("NOMEUSU")) for r in regs}
+    except (ErroSankhya, ValueError):
+        return {}  # sem o nome, a tela mostra o código
+
+
+def gravar_liberacoes(imp: Importador, libs: dict[str, list[dict]], alvo: str):
+    """Guarda cada liberação (quem libera, quando foi pedida e liberada) do pedido ou da requisição."""
+    from requisicoes.models import Requisicao
+
+    modelo_alvo = PedidoCompra if alvo == "pedido" else Requisicao
+    todas = [r for regs in libs.values() for r in regs]
+    nomes = _nomes_usuarios(imp.cliente, [texto(r.get("CODUSULIB")) for r in todas])
+    for nunota, regs in libs.items():
+        alvo_id = _id_por_codigo(modelo_alvo, nunota)
+        for r in regs:
+            codigo = "-".join(texto(r.get(k)) for k in m.LIBERACAO.chave)
+            try:
+                with transaction.atomic():
+                    aplicar(LiberacaoSankhya, codigo, {
+                        "pedido_id": alvo_id if alvo == "pedido" else None,
+                        "requisicao_id": alvo_id if alvo != "pedido" else None,
+                        "nuchave": int(nunota), "evento": texto(r.get("EVENTO")),
+                        "sequencia": int(texto(r.get("SEQUENCIA")) or 0),
+                        "solicitada_em": data_hora(r.get("DHSOLICIT")), "liberada_em": data_hora(r.get("DHLIB")),
+                        "reprovada": sim(r.get("REPROVADO")),
+                        "solicitante_codigo": texto(r.get("CODUSUSOLICIT")),
+                        "liberador_codigo": texto(r.get("CODUSULIB")),
+                        "liberador_nome": nomes.get(texto(r.get("CODUSULIB")), ""),
+                        "valor": decimal(r.get("VLRATUAL")).quantize(Decimal("0.01")),
+                        "observacao": texto(r.get("OBSLIB")),
+                    })
+            except Exception as ex:  # noqa: BLE001
+                imp.erro(f"Liberação {codigo}: {ex}", codigo, r)
+
+
+class ImportadorFinanceiro(Importador):
+    """Parcelas a pagar (TGFFIN) dos pedidos e das notas de entrada já importados.
+    Na primeira vez (ou completa) lê pelos NUNOTA conhecidos; depois, pelo que mudou."""
+
+    nome, entidade, modelo = "financeiro", m.FINANCEIRO, ParcelaFinanceira
+
+    def executar(self, desde):
+        from django.conf import settings
+
+        if not settings.SANKHYA_LER_FINANCEIRO:
+            raise ErroSankhya("A leitura do financeiro está desligada (SANKHYA_LER_FINANCEIRO=false no .env).")
+        self.pedidos = dict(PedidoCompra.objects.exclude(codigo_sankhya=None).values_list("codigo_sankhya", "pk"))
+        self.notas = dict(NotaFiscalEntrada.objects.exclude(codigo_sankhya=None).values_list("codigo_sankhya", "pk"))
+        if desde and not getattr(self, "so", None):
+            return self.processar(r for r in self.registros(desde) if self._conhecido(r))
+        lidos = []
+        nunotas = sorted(getattr(self, "so", None) or (int(c) for c in [*self.pedidos, *self.notas] if c.isdigit()))
+        for i in range(0, len(nunotas), LOTE_ITENS):
+            lote = ",".join(map(str, nunotas[i : i + LOTE_ITENS]))
+            expr = f"{self.entidade.filtro_fixo} AND this.NUNOTA IN ({lote})"
+            lidos += self.processar(self.cliente.carregar_todos(self.entidade.nome, list(self.entidade.campos), criterio=expr))
+        return lidos
+
+    def _conhecido(self, r):
+        n = texto(r.get("NUNOTA"))
+        return n in self.pedidos or n in self.notas
+
+    def valores(self, r):
+        n = texto(r.get("NUNOTA"))
+        return {
+            "pedido_id": self.pedidos.get(n), "nota_id": self.notas.get(n), "nunota": int(n) if n.isdigit() else None,
+            "desdobramento": texto(r.get("DESDOBRAMENTO")), "data_negociacao": data(r.get("DTNEG")),
+            "vencimento": data(r.get("DTVENC")),
+            "valor": decimal(r.get("VLRDESDOB")).quantize(Decimal("0.01")),
+            "data_baixa": data(r.get("DHBAIXA")),
+            "valor_baixa": decimal(r.get("VLRBAIXA")).quantize(Decimal("0.01")),
+            "provisao": sim(r.get("PROVISAO")), "historico": texto(r.get("HISTORICO")),
+        }
 
 
 def acompanhar(pedidos):
@@ -596,10 +687,18 @@ IMPORTADORES = {
     i.nome: i for i in (
         ImportadorEmpresa, ImportadorProjeto, ImportadorCentroCusto, ImportadorCondicaoPagamento,
         ImportadorFornecedor, ImportadorProduto, ImportadorPedido, ImportadorNotaEntrada, ImportadorRequisicao,
+        ImportadorFinanceiro,
     )
 }
 CADASTROS = ["empresas", "projetos", "centros_custo", "condicoes_pagamento", "fornecedores", "produtos"]
-ORDEM = CADASTROS + ["pedidos", "notas_entrada", "requisicoes"]
+ORDEM = CADASTROS + ["pedidos", "notas_entrada", "requisicoes", "financeiro"]
+
+
+def ordem_ativa() -> list[str]:
+    """Entidades que a sincronização completa roda (o financeiro só se estiver liberado)."""
+    from django.conf import settings
+
+    return [n for n in ORDEM if n != "financeiro" or settings.SANKHYA_LER_FINANCEIRO]
 
 
 def _ultima_sincronizacao(nome) -> datetime | None:
@@ -626,22 +725,62 @@ def importar(nome: str, *, gatilho=SyncExecucao.Gatilho.AGENDADO, usuario=None, 
     ex = SyncExecucao.objects.create(
         entidade=nome, gatilho=gatilho, disparado_por=usuario, ambiente=settings.SANKHYA_ENV
     )
+
+    def rodar(cli):
+        classe(cli, ex).executar(desde)
+        return "Importação completa" if desde is None else f"Alterados desde {formato_sankhya(desde)}"
+
+    return _executar(ex, rodar, cliente)
+
+
+def _executar(ex: SyncExecucao, rodar, cliente=None) -> SyncExecucao:
+    """Roda a importação no contexto do Sankhya e fecha a execução com a situação e a mensagem."""
     try:
         cliente = cliente or ClienteSankhya.das_configuracoes()
         with contexto.contexto_sistema("Sankhya"):
-            classe(cliente, ex).executar(desde)
+            texto_ok = rodar(cliente)
         ex.situacao = SyncExecucao.Situacao.SUCESSO_COM_ERROS if ex.erros else SyncExecucao.Situacao.SUCESSO
-        ex.mensagem = ("Importação completa" if desde is None else f"Alterados desde {formato_sankhya(desde)}") + (
-            f" · {ex.erros} erro(s), veja a lista de erros." if ex.erros else ""
-        )
+        ex.mensagem = texto_ok + (f" · {ex.erros} erro(s), veja a lista de erros." if ex.erros else "")
     except ErroSankhya as e:
         ex.situacao, ex.mensagem = SyncExecucao.Situacao.FALHA, str(e)
     except Exception as e:  # noqa: BLE001
-        log.exception("Falha na importação %s", nome)
+        log.exception("Falha na importação %s", ex.entidade)
         ex.situacao, ex.mensagem = SyncExecucao.Situacao.FALHA, f"Erro inesperado: {e}"
     ex.finalizado_em = timezone.now()
     ex.save()
+    if ex.situacao == SyncExecucao.Situacao.FALHA:
+        from . import monitoramento
+
+        monitoramento.avisar_falha(ex)
     return ex
+
+
+def importar_pedido(nunota: int, usuario=None, cliente: ClienteSankhya | None = None) -> SyncExecucao:
+    """Reimporta um pedido, as notas de entrada ligadas a ele e o financeiro (se liberado)."""
+    from django.conf import settings
+
+    ex = SyncExecucao.objects.create(entidade="pedido_unico", gatilho=SyncExecucao.Gatilho.MANUAL,
+                                     disparado_por=usuario, ambiente=settings.SANKHYA_ENV)
+
+    def rodar(cli):
+        imp = ImportadorPedido(cli, ex)
+        imp.so = [nunota]
+        if not imp.executar(None):
+            raise ErroSankhya(f"Pedido {nunota} não encontrado no Sankhya nas TOPs de pedido configuradas.")
+        e = m.VINCULO_PEDIDO_NOTA
+        notas = sorted({int(texto(r.get("NUNOTA"))) for r in cli.carregar_todos(
+            e.nome, ["NUNOTA", "NUNOTAORIG"], criterio=f"this.NUNOTAORIG = {int(nunota)}") if texto(r.get("NUNOTA"))})
+        if notas:
+            impn = ImportadorNotaEntrada(cli, ex)
+            impn.so = notas
+            impn.executar(None)
+        if settings.SANKHYA_LER_FINANCEIRO:
+            impf = ImportadorFinanceiro(cli, ex)
+            impf.so = [nunota, *notas]
+            impf.executar(None)
+        return f"Pedido {nunota} reimportado" + (f" com {len(notas)} nota(s) de entrada" if notas else "")
+
+    return _executar(ex, rodar, cliente)
 
 
 def importar_varios(nomes, **kw) -> list[SyncExecucao]:

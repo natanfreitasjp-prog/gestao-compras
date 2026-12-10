@@ -32,3 +32,33 @@ def importar_manual(nomes, usuario_id=None, completo=False):
     return _resumo(
         importacao.importar_varios(nomes, gatilho=SyncExecucao.Gatilho.MANUAL, usuario=usuario, completo=completo)
     )
+
+
+@shared_task(name="sankhya.importar_financeiro")
+def importar_financeiro():
+    from django.conf import settings
+
+    if not settings.SANKHYA_LER_FINANCEIRO:
+        return "leitura do financeiro desligada"
+    return _resumo(importacao.importar_varios(["financeiro"]))
+
+
+@shared_task(name="sankhya.conciliar")
+def conciliar(usuario_id=None):
+    from contas.models import Usuario
+
+    from . import conciliacao
+
+    usuario = Usuario.objects.filter(pk=usuario_id).first() if usuario_id else None
+    gatilho = SyncExecucao.Gatilho.MANUAL if usuario else SyncExecucao.Gatilho.AGENDADO
+    c = conciliacao.conciliar(gatilho=gatilho, usuario=usuario)
+    return {"situacao": c.situacao, "mensagem": c.mensagem}
+
+
+@shared_task(name="sankhya.pulso")
+def pulso():
+    """Prova de vida: o beat agendou e o worker executou."""
+    from .models import Pulso
+
+    Pulso.bater("agendador")
+    return "ok"
