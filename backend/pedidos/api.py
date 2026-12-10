@@ -1,0 +1,183 @@
+from django.db import transaction
+from django.db.models import Count, Q, Sum
+from rest_framework import mixins, serializers, viewsets
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
+
+from contas.drf import PermissaoPorAcao, requer
+from contas.models import Usuario
+from core import contexto
+
+from . import filtros
+from .models import PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega, StatusNF
+
+
+class ItemSerializer(serializers.ModelSerializer):
+    saldo = serializers.DecimalField(max_digits=16, decimal_places=4, read_only=True)
+    status_item = serializers.CharField(read_only=True)
+    produto_codigo = serializers.CharField(source="produto.codigo_sankhya", default=None, read_only=True)
+
+    class Meta:
+        model = PedidoItem
+        fields = [
+            "id", "sequencia", "produto", "produto_codigo", "descricao", "unidade", "quantidade_pedida",
+            "quantidade_entregue", "saldo", "valor_unitario", "valor_total", "status_item", "cancelado",
+        ]
+
+
+class PedidoListaSerializer(serializers.ModelSerializer):
+    fornecedor_nome = serializers.CharField(source="fornecedor.__str__", default=None, read_only=True)
+    fornecedor_cnpj = serializers.CharField(source="fornecedor.cnpj", default=None, read_only=True)
+    projeto_nome = serializers.CharField(source="projeto.__str__", default=None, read_only=True)
+    comprador_nome = serializers.CharField(source="comprador.__str__", default=None, read_only=True)
+    previsao_vigente = serializers.DateField(read_only=True)
+    atrasado = serializers.BooleanField(read_only=True)
+    dias_atraso = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = PedidoCompra
+        fields = [
+            "id", "numero", "codigo_sankhya", "top_codigo", "data_emissao", "fornecedor", "fornecedor_nome",
+            "fornecedor_cnpj", "projeto", "projeto_nome", "comprador", "comprador_nome", "valor_total",
+            "status_aprovacao", "status_entrega", "status_nf", "data_prevista_erp", "previsao_interna",
+            "previsao_vigente", "atrasado", "dias_atraso", "origem", "sincronizado_em", "atualizado_em", "exemplo",
+            "fluxo",
+        ]
+
+
+class PedidoDetalheSerializer(PedidoListaSerializer):
+    itens = ItemSerializer(many=True, read_only=True)
+    empresa_nome = serializers.CharField(source="empresa.__str__", default=None, read_only=True)
+    centro_custo_nome = serializers.CharField(source="centro_custo.__str__", default=None, read_only=True)
+    condicao_pagamento_nome = serializers.CharField(source="condicao_pagamento.__str__", default=None, read_only=True)
+    atualizado_por_nome = serializers.CharField(source="atualizado_por.__str__", default=None, read_only=True)
+
+    class Meta(PedidoListaSerializer.Meta):
+        fields = PedidoListaSerializer.Meta.fields + [
+            "itens", "empresa_nome", "centro_custo_nome", "condicao_pagamento_nome", "observacoes_erp",
+            "observacoes_internas", "data_aprovacao", "data_entrega_efetiva", "data_lancamento_nf",
+            "codigo_comprador_sankhya", "comprador_definido_manualmente", "atualizado_por_nome",
+        ]
+
+
+class AtualizacaoInternaSerializer(serializers.Serializer):
+    observacoes_internas = serializers.CharField(required=False, allow_blank=True)
+    previsao_interna = serializers.DateField(required=False, allow_null=True)
+    justificativa = serializers.CharField(required=False, allow_blank=True)
+
+
+class PedidoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    permission_classes = [PermissaoPorAcao]
+    permissoes_por_acao = {
+        "list": "pedidos.ver", "retrieve": "pedidos.ver",
+        "atualizar_interno": "pedidos.editar", "reatribuir": "pedidos.atribuir",
+    }
+
+    def get_queryset(self):
+        qs = PedidoCompra.objects.select_related(
+            "fornecedor", "projeto", "comprador", "empresa", "centro_custo", "condicao_pagamento", "atualizado_por"
+        )
+        if self.action == "retrieve":
+            qs = qs.prefetch_related("itens__produto")
+        return filtros.aplicar(qs, self.request.query_params, self.request.user)
+
+    def get_serializer_class(self):
+        return PedidoDetalheSerializer if self.action != "list" else PedidoListaSerializer
+
+    @action(detail=True, methods=["patch"], url_path="interno")
+    def atualizar_interno(self, request, pk=None):
+        """Campos internos (nunca os do ERP): observações e previsão interna.
+        Mudar a previsão exige justificativa, que vai para o histórico."""
+        pedido = self.get_object()
+        u = request.user
+        if pedido.comprador_id != u.pk and not u.tem_permissao("pedidos.ver_todos"):
+            raise PermissionDenied("Você só pode atualizar pedidos sob sua responsabilidade.")
+        dados = request.data
+        permitidos = {"observacoes_internas", "previsao_interna"}
+        extras = set(dados) - permitidos - {"justificativa"}
+        if extras:
+            raise ValidationError({"detail": f"Campos não editáveis aqui: {', '.join(sorted(extras))}"})
+        s = AtualizacaoInternaSerializer(data=dados)
+        s.is_valid(raise_exception=True)
+        v = s.validated_data
+        justificativa = (v.get("justificativa") or "").strip()
+        if "previsao_interna" in v and v["previsao_interna"] != pedido.previsao_interna and not justificativa:
+            raise ValidationError({"justificativa": "Informe a justificativa da mudança de previsão."})
+        with transaction.atomic(), contexto.motivo(justificativa):
+            for campo in permitidos & set(v):
+                setattr(pedido, campo, v[campo])
+            pedido.save()
+        return Response(PedidoDetalheSerializer(pedido).data)
+
+    @action(detail=True, methods=["post"])
+    def reatribuir(self, request, pk=None):
+        pedido = self.get_object()
+        motivo = (request.data.get("motivo") or "").strip()
+        if not motivo:
+            raise ValidationError({"motivo": "Informe o motivo da troca de responsável."})
+        novo = Usuario.objects.filter(pk=request.data.get("comprador"), is_active=True).first()
+        if novo is None:
+            raise ValidationError({"comprador": "Comprador inválido ou inativo."})
+        with transaction.atomic(), contexto.motivo(motivo):
+            pedido.comprador = novo
+            pedido.comprador_definido_manualmente = True
+            pedido.save()
+        return Response(PedidoDetalheSerializer(pedido).data)
+
+
+@api_view(["GET"])
+@permission_classes([requer("dashboard.ver")])
+def dashboard_pedidos(request):
+    base = filtros.aplicar(PedidoCompra.objects.all(), request.query_params, request.user)
+    abertos = base.exclude(status_entrega=StatusEntrega.ENTREGUE).exclude(status_aprovacao__in=filtros.ENCERRADOS)
+    contagem = base.aggregate(
+        total=Count("id"),
+        valor_total=Sum("valor_total"),
+        aguardando_aprovacao=Count("id", filter=Q(status_aprovacao=StatusAprovacao.AGUARDANDO)),
+        aprovados=Count("id", filter=Q(status_aprovacao=StatusAprovacao.APROVADO)),
+        reprovados=Count("id", filter=Q(status_aprovacao=StatusAprovacao.REPROVADO)),
+        cancelados=Count("id", filter=Q(status_aprovacao=StatusAprovacao.CANCELADO)),
+        nao_entregues=Count("id", filter=Q(status_entrega=StatusEntrega.NAO_ENTREGUE)),
+        parciais=Count("id", filter=Q(status_entrega=StatusEntrega.PARCIAL)),
+        entregues=Count("id", filter=Q(status_entrega=StatusEntrega.ENTREGUE)),
+        nf_lancada=Count("id", filter=Q(status_nf=StatusNF.LANCADA)),
+        nf_nao_lancada=Count("id", filter=Q(status_nf=StatusNF.NAO_LANCADA)),
+        aguardando_nf=Count("id", filter=Q(status_entrega=StatusEntrega.ENTREGUE, status_nf=StatusNF.NAO_LANCADA)),
+        em_andamento=Count("id", filter=Q(status_aprovacao=StatusAprovacao.APROVADO) & ~Q(status_entrega=StatusEntrega.ENTREGUE)),
+    )
+    contagem["abertos"] = abertos.count()
+    contagem["atrasados"] = filtros.atrasados(base).count()
+    contagem["vencendo_3_dias"] = filtros.vencendo(base).count()
+
+    por_comprador = list(
+        base.values("comprador", "comprador__first_name", "comprador__last_name", "comprador__email")
+        .annotate(
+            total=Count("id"),
+            abertos=Count("id", filter=~Q(status_entrega=StatusEntrega.ENTREGUE) & ~Q(status_aprovacao__in=filtros.ENCERRADOS)),
+            aguardando_aprovacao=Count("id", filter=Q(status_aprovacao=StatusAprovacao.AGUARDANDO)),
+        )
+        .order_by("-abertos")
+    )
+    atrasos = dict(
+        filtros.atrasados(base).values("comprador").annotate(n=Count("id")).values_list("comprador", "n")
+    )
+    for linha in por_comprador:
+        nome = f"{linha.pop('comprador__first_name') or ''} {linha.pop('comprador__last_name') or ''}".strip()
+        email = linha.pop("comprador__email")
+        linha["nome"] = nome or email or "Sem comprador vinculado"
+        linha["atrasados"] = atrasos.get(linha["comprador"], 0)
+
+    por_fluxo = list(
+        base.values("fluxo").annotate(
+            total=Count("id"),
+            abertos=Count("id", filter=~Q(status_entrega=StatusEntrega.ENTREGUE) & ~Q(status_aprovacao__in=filtros.ENCERRADOS)),
+        ).order_by("fluxo")
+    )
+    mais_atrasados = filtros.atrasados(base).select_related("fornecedor", "comprador", "projeto").order_by("previsao")[:10]
+    return Response({
+        "indicadores": contagem,
+        "por_comprador": por_comprador,
+        "por_fluxo": por_fluxo,
+        "mais_atrasados": PedidoListaSerializer(mais_atrasados, many=True).data,
+    })

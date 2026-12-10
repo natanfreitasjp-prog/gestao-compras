@@ -1,0 +1,103 @@
+"""Carrega dados DEMONSTRATIVOS para testar as telas sem o Sankhya.
+
+Tudo é marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e o campo
+`exemplo` dos pedidos). Só roda com DEBUG=true, para nunca ir à produção.
+"""
+
+import random
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
+
+from cadastros.models import CentroCusto, CondicaoPagamento, Empresa, Fornecedor, ProdutoServico, ProjetoObra
+from contas.models import Perfil, Usuario
+from pedidos.models import PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega, StatusNF
+
+FORNECEDORES = ["Aço Forte", "Cimentos Brasil", "Elétrica Central", "EPI Seguro", "Locadora Máquinas", "Tintas Cor"]
+PRODUTOS = [
+    ("Cimento CP-II 50kg", "SC", "08.01"), ("Vergalhão CA-50 10mm", "BR", "08.02"), ("Cabo flexível 6mm", "M", "08.03"),
+    ("Luva de vaqueta", "PAR", "05.01"), ("Capacete classe B", "UN", "05.01"), ("Furadeira de impacto", "UN", "06.01"),
+    ("Tinta acrílica 18L", "GL", "08.04"), ("Papel A4 resma", "CX", "04.01"), ("Notebook", "UN", "07.01"),
+    ("Disjuntor 32A", "UN", "08.03"),
+]
+OBRAS = ["Obra Residencial Norte", "Galpão Industrial Sul", "Subestação Leste"]
+COMPRADORES = [("joao", "João"), ("maria", "Maria"), ("carlos", "Carlos")]
+
+
+class Command(BaseCommand):
+    help = "Cria dados demonstrativos marcados como EXEMPLO (somente com DEBUG=true)."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--pedidos", type=int, default=40)
+
+    def handle(self, pedidos, **_):
+        if not settings.DEBUG:
+            raise CommandError("Dados de exemplo só podem ser criados com DEBUG=true.")
+        rnd = random.Random(42)
+        hoje = timezone.localdate()
+        perfil = Perfil.objects.get(codigo="comprador")
+        compradores = []
+        for i, (login, nome) in enumerate(COMPRADORES, start=1):
+            u, _ = Usuario.objects.get_or_create(
+                email=f"{login}@exemplo.com.br",
+                defaults={"first_name": nome, "last_name": "(EXEMPLO)", "perfil": perfil, "codigo_sankhya": f"9{i}"},
+            )
+            compradores.append(u)
+        empresa, _ = Empresa.objects.get_or_create(codigo_sankhya="EX-1", defaults={"nome": "EXEMPLO Engenharia"})
+        obras = [ProjetoObra.objects.get_or_create(codigo_sankhya=f"EX-P{i}", defaults={"nome": f"EXEMPLO {n}"})[0] for i, n in enumerate(OBRAS)]
+        cc, _ = CentroCusto.objects.get_or_create(codigo_sankhya="EX-CC1", defaults={"nome": "EXEMPLO Suprimentos"})
+        cond, _ = CondicaoPagamento.objects.get_or_create(codigo_sankhya="EX-C1", defaults={"nome": "EXEMPLO 28 dias"})
+        forns = [
+            Fornecedor.objects.get_or_create(
+                codigo_sankhya=f"EX-F{i}",
+                defaults={"razao_social": f"EXEMPLO {n} Ltda", "nome_fantasia": f"EXEMPLO {n}", "cnpj": f"00.000.000/000{i}-00"},
+            )[0]
+            for i, n in enumerate(FORNECEDORES)
+        ]
+        prods = [
+            ProdutoServico.objects.get_or_create(
+                codigo_sankhya=f"EX-{i}", defaults={"descricao": f"EXEMPLO {d}", "unidade": u, "grupo": g}
+            )[0]
+            for i, (d, u, g) in enumerate(PRODUTOS)
+        ]
+        criados = 0
+        for n in range(pedidos):
+            codigo = f"EX-{1000 + n}"
+            if PedidoCompra.objects.filter(codigo_sankhya=codigo).exists():
+                continue
+            emissao = hoje - timedelta(days=rnd.randint(1, 60))
+            aprov = rnd.choices(list(StatusAprovacao), weights=[3, 10, 1, 1])[0]
+            p = PedidoCompra.objects.create(
+                codigo_sankhya=codigo, numero=f"EX{1000 + n}", top_codigo=rnd.choice([101, 106, 107, 110]),
+                empresa=empresa, fornecedor=rnd.choice(forns), projeto=rnd.choice(obras), centro_custo=cc,
+                condicao_pagamento=cond, comprador=rnd.choice(compradores), data_emissao=emissao,
+                data_prevista_erp=emissao + timedelta(days=rnd.randint(5, 45)), status_aprovacao=aprov,
+                observacoes_erp="Pedido de EXEMPLO (dado demonstrativo).", exemplo=True,
+            )
+            total = Decimal("0")
+            for seq in range(1, rnd.randint(1, 4) + 1):
+                prod = rnd.choice(prods)
+                qtd = Decimal(rnd.randint(1, 100))
+                entregue = qtd if aprov == StatusAprovacao.APROVADO and rnd.random() < 0.35 else (
+                    Decimal(rnd.randint(0, int(qtd))) if aprov == StatusAprovacao.APROVADO and rnd.random() < 0.3 else Decimal("0")
+                )
+                unit = Decimal(rnd.randint(5, 900))
+                PedidoItem.objects.create(
+                    codigo_sankhya=f"{codigo}-{seq}", pedido=p, sequencia=seq, produto=prod, descricao=prod.descricao,
+                    unidade=prod.unidade, quantidade_pedida=qtd, quantidade_entregue=entregue, valor_unitario=unit,
+                    valor_total=qtd * unit,
+                )
+                total += qtd * unit
+            p.valor_total = total
+            p.status_entrega = p.calcular_status_entrega()
+            p.fluxo = p.calcular_fluxo()
+            if p.status_entrega == StatusEntrega.ENTREGUE:
+                p.data_entrega_efetiva = min(hoje, p.data_prevista_erp)
+                if rnd.random() < 0.6:
+                    p.status_nf, p.data_lancamento_nf = StatusNF.LANCADA, p.data_entrega_efetiva
+            p.save()
+            criados += 1
+        self.stdout.write(self.style.SUCCESS(f"{criados} pedidos de EXEMPLO criados."))

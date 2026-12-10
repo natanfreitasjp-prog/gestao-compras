@@ -9,10 +9,16 @@ app = Celery("compras")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
-# Rotinas agendadas. As importações de pedidos entram na Fase 1.
+# Rotinas agendadas (horário de Brasília).
 app.conf.beat_schedule = {
-    "sankhya-verificar-conexao": {
-        "task": "sankhya.testar_conexao",
-        "schedule": crontab(minute=0),  # a cada hora
+    # Cadastros (empresas, obras, centros de custo, fornecedores, produtos): a cada hora.
+    "sankhya-importar-cadastros": {
+        "task": "sankhya.importar_cadastros",
+        "schedule": crontab(minute=5),
+    },
+    # Pedidos de compra com itens e aprovações: a cada 15 minutos, das 6h às 21h, seg a sáb.
+    "sankhya-importar-pedidos": {
+        "task": "sankhya.importar_pedidos",
+        "schedule": crontab(minute="*/15", hour="6-21", day_of_week="1-6"),
     },
 }

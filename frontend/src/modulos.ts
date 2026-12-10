@@ -1,4 +1,4 @@
-// Menu lateral: os 14 módulos do sistema, com a permissão para ver e a fase
+// Menu lateral: os 14 módulos do escopo + catálogo de produtos do sistema, com a permissão para ver e a fase
 // em que cada um fica pronto (conforme o planejamento validado).
 
 export interface Modulo {
@@ -11,8 +11,9 @@ export interface Modulo {
 }
 
 export const MODULOS: Modulo[] = [
-  { chave: 'dashboard', titulo: 'Dashboard gerencial', caminho: '/', permissao: 'dashboard.ver', fase: 1, pronto: false },
-  { chave: 'pedidos', titulo: 'Pedidos de compra', caminho: '/pedidos', permissao: 'pedidos.ver', fase: 1, pronto: false },
+  { chave: 'dashboard', titulo: 'Dashboard gerencial', caminho: '/', permissao: 'dashboard.ver', fase: 1, pronto: true },
+  { chave: 'pedidos', titulo: 'Pedidos de compra', caminho: '/pedidos', permissao: 'pedidos.ver', fase: 1, pronto: true },
+  { chave: 'produtos', titulo: 'Catálogo de produtos', caminho: '/produtos', permissao: 'pedidos.ver', fase: 1, pronto: true },
   { chave: 'followup', titulo: 'Follow-up de pedidos', caminho: '/followup', permissao: 'followup.ver', fase: 2, pronto: false },
   { chave: 'requisicoes', titulo: 'Requisições de compra', caminho: '/requisicoes', permissao: 'requisicoes.ver', fase: 4, pronto: false },
   { chave: 'vendor', titulo: 'Vendor List', caminho: '/fornecedores', permissao: 'fornecedores.ver', fase: 3, pronto: false },

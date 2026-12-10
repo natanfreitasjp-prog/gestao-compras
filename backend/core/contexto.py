@@ -8,18 +8,35 @@ requisição; rotinas em segundo plano (sincronização Sankhya) usam
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from typing import Any
 
 
-@dataclass
 class Contexto:
-    usuario_id: int | None = None
+    _usuario_id: int | None = None
     ip: str | None = None
     motivo: str = ""
     # Quando verdadeiro, a gravação vem da sincronização com o ERP e pode
     # alterar campos de origem Sankhya.
     sincronizacao_erp: bool = False
     ator_sistema: str = ""
+    # Requisição Django atual. O usuário é lido dela no momento da gravação,
+    # porque a API (DRF) só autentica depois do middleware.
+    request: Any = None
+
+    def __init__(self, usuario_id=None, ip=None, motivo="", sincronizacao_erp=False, ator_sistema="", request=None):
+        self._usuario_id = usuario_id
+        self.ip = ip
+        self.motivo = motivo
+        self.sincronizacao_erp = sincronizacao_erp
+        self.ator_sistema = ator_sistema
+        self.request = request
+
+    @property
+    def usuario_id(self):
+        if self._usuario_id is not None:
+            return self._usuario_id
+        u = getattr(self.request, "user", None)
+        return u.pk if u is not None and getattr(u, "is_authenticated", False) else None
 
 
 _contexto: ContextVar[Contexto] = ContextVar("contexto_auditoria", default=Contexto())
@@ -51,11 +68,12 @@ def motivo(texto: str):
     base = atual()
     with usar(
         Contexto(
-            usuario_id=base.usuario_id,
+            usuario_id=base._usuario_id,
             ip=base.ip,
             motivo=texto,
             sincronizacao_erp=base.sincronizacao_erp,
             ator_sistema=base.ator_sistema,
+            request=base.request,
         )
     ) as c:
         yield c

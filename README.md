@@ -93,6 +93,34 @@ Credenciais no `.env`:
 A tela Integração Sankhya tem o botão "Testar conexão agora", e o worker
 verifica a conexão a cada hora.
 
+## Importação do Sankhya (Fase 1)
+
+- Ordem: empresas, obras/projetos, centros de custo, condições de pagamento,
+  fornecedores, produtos e, por último, pedidos com itens e aprovações.
+- Só entram pedidos das TOPs ativas do tipo "Pedido de compra" (tela
+  Integração Sankhya > TOPs). As TOPs da empresa já vêm cadastradas a partir do
+  mapa de fluxos (110, 101, 106, 107; notas de entrada 201, 205, 209, 214).
+- O fluxo do pedido vem da TOP; na TOP 101 (usada em dois fluxos) vem do grupo
+  macro dos produtos (05/06 = EPI e ferramentas, 08 = obras).
+- Incremental pela data de alteração (DTALTER), com sincronização manual
+  pela tela. Os nomes de entidades e campos estão em `backend/sankhya/mapeamento.py`
+  e devem ser confirmados no sandbox da empresa.
+- Aprovação: liberações (TSILIB); sem liberação, usa a situação do pedido
+  (STATUSNOTA = L). Entrega: pela quantidade entregue de cada item.
+- O comprador do pedido é ligado pelo campo "Código do comprador no Sankhya"
+  do usuário (CODVEND do pedido). O coordenador pode reatribuir, com motivo,
+  e a sincronização não desfaz.
+
+### Dados de exemplo
+
+Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
+
+```bash
+python manage.py carregar_exemplo
+```
+
+Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas).
+
 ## Regras que o código garante
 
 - **Histórico imutável**: a tabela de auditoria tem gatilho no PostgreSQL que
@@ -107,7 +135,7 @@ verifica a conexão a cada hora.
 ## Fases
 
 - [x] Fase 0: estrutura, login Google, perfis e permissões, auditoria, cliente Sankhya
-- [ ] Fase 1: importação de pedidos com itens, catálogo de produtos, fornecedores, Dashboard
+- [x] Fase 1: importação de pedidos com itens, catálogo de produtos, fornecedores, Dashboard
 - [ ] Fase 2: follow-up, confronto pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas
 - [ ] Fase 3: Vendor List, homologação, documentos, captação e metas
 - [ ] Fase 4: requisições, contratos e locações, entregas, calendário

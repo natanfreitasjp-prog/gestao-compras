@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { MODULOS } from '../modulos'
 
 export default function Layout() {
   const { usuario, tem, sair } = useAuth()
   const [aberto, setAberto] = useState(false)
+  const navegar = useNavigate()
   const visiveis = MODULOS.filter((m) => tem(m.permissao))
 
   return (
@@ -46,9 +47,11 @@ export default function Layout() {
           </button>
           <input
             type="search"
-            placeholder="Pesquisar pedido, fornecedor ou CNPJ (disponível na Fase 1)"
-            disabled
-            className="hidden w-96 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm md:block"
+            placeholder="Pesquisar pedido, fornecedor, CNPJ ou produto (Enter)"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') navegar(`/pedidos?busca=${encodeURIComponent((e.target as HTMLInputElement).value)}`)
+            }}
+            className="hidden w-96 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm focus:bg-white md:block"
           />
           <div className="ml-auto flex items-center gap-3 text-sm">
             <div className="text-right leading-tight">
