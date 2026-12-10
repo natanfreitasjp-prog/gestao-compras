@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     "core",
     "contas",
     "sankhya",
+    "cadastros",
+    "pedidos",
 ]
 
 MIDDLEWARE = [

@@ -1,0 +1,419 @@
+"""Importação (somente leitura) dos dados do Sankhya para o sistema.
+
+Para cada entidade: busca página a página (incremental pela data de alteração,
+quando a entidade tem), guarda a cópia bruta em SyncRegistro e aplica no
+modelo por `codigo_sankhya` (upsert), o que impede duplicidade. Só campos de
+origem ERP são tocados; campos internos nunca são sobrescritos.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any, Iterable
+
+from django.db import transaction
+from django.utils import timezone
+
+from cadastros.models import (
+    CentroCusto, CondicaoPagamento, Empresa, Fornecedor, ProdutoServico, ProjetoObra, TopSankhya,
+)
+from contas.models import Usuario
+from core import contexto
+from core.models import OrigemDado
+from pedidos.models import PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega
+
+from . import mapeamento as m
+from .cliente import ClienteSankhya, ErroSankhya
+from .models import SyncErro, SyncExecucao, SyncRegistro
+
+log = logging.getLogger(__name__)
+
+LOTE_ITENS = 100
+
+
+# ---------------- conversões ----------------
+def texto(v) -> str:
+    return "" if v is None else str(v).strip()
+
+
+def decimal(v) -> Decimal:
+    if v in (None, ""):
+        return Decimal("0")
+    s = str(v).strip()
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        return Decimal(s)
+    except InvalidOperation:
+        return Decimal("0")
+
+
+def data(v) -> date | None:
+    dh = data_hora(v)
+    return dh.date() if dh else None
+
+
+def data_hora(v) -> datetime | None:
+    s = texto(v)
+    if not s:
+        return None
+    for fmt in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            dh = datetime.strptime(s[:19], fmt)
+            return timezone.make_aware(dh) if timezone.is_naive(dh) else dh
+        except ValueError:
+            continue
+    return None
+
+
+def sim(v) -> bool:
+    return texto(v).upper() == "S"
+
+
+def formato_sankhya(dh: datetime) -> str:
+    return timezone.localtime(dh).strftime("%d/%m/%Y %H:%M:%S")
+
+
+# ---------------- upsert ----------------
+def aplicar(modelo, codigo: str, valores: dict[str, Any]) -> str | None:
+    """Cria ou atualiza pelo código Sankhya. Retorna 'novo', 'alterado' ou None."""
+    agora = timezone.now()
+    obj = modelo.objects.filter(codigo_sankhya=codigo).first()
+    if obj is None:
+        obj = modelo(codigo_sankhya=codigo, origem=OrigemDado.ERP, sincronizado_em=agora, **valores)
+        obj.save()
+        return "novo"
+    mudou = obj.origem != OrigemDado.ERP or any(getattr(obj, k) != v for k, v in valores.items())
+    if not mudou:
+        modelo.objects.filter(pk=obj.pk).update(sincronizado_em=agora)
+        return None
+    for k, v in valores.items():
+        setattr(obj, k, v)
+    obj.origem = OrigemDado.ERP
+    obj.sincronizado_em = agora
+    obj.save()
+    return "alterado"
+
+
+def _id_por_codigo(modelo, codigo) -> Any:
+    c = texto(codigo)
+    if not c or c == "0":
+        return None
+    return modelo.objects.filter(codigo_sankhya=c).values_list("pk", flat=True).first()
+
+
+# ---------------- importadores ----------------
+class Importador:
+    nome = ""
+    entidade: m.Entidade
+    modelo = None
+
+    def __init__(self, cliente: ClienteSankhya, execucao: SyncExecucao):
+        self.cliente, self.ex = cliente, execucao
+
+    # Subclasses
+    def codigo(self, reg) -> str:
+        return texto(reg[self.entidade.chave[0]])
+
+    def valores(self, reg) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def criterio(self, desde: datetime | None) -> tuple[str | None, list[tuple[Any, str]]]:
+        partes, params = [], []
+        if self.entidade.filtro_fixo:
+            partes.append(self.entidade.filtro_fixo)
+        if desde and self.entidade.campo_alteracao:
+            partes.append(f"this.{self.entidade.campo_alteracao} >= ?")
+            params.append((formato_sankhya(desde), "D"))
+        return (" AND ".join(partes) or None), params
+
+    def registros(self, desde):
+        expr, params = self.criterio(desde)
+        return self.cliente.carregar_todos(
+            self.entidade.nome, list(self.entidade.campos), criterio=expr, parametros=params
+        )
+
+    def processar(self, registros: Iterable[dict]) -> list[dict]:
+        lidos = []
+        for reg in registros:
+            self.ex.lidos += 1
+            codigo = ""
+            try:
+                codigo = self.codigo(reg)
+                SyncRegistro.objects.create(execucao=self.ex, entidade=self.nome, codigo_sankhya=codigo, dados=reg)
+                with transaction.atomic():
+                    r = aplicar(self.modelo, codigo, self.valores(reg))
+                if r == "novo":
+                    self.ex.novos += 1
+                elif r == "alterado":
+                    self.ex.alterados += 1
+                lidos.append(reg)
+            except Exception as e:  # noqa: BLE001 - um registro com problema não para a importação
+                log.exception("Erro ao importar %s %s", self.nome, codigo)
+                self.erro(str(e), codigo, reg)
+        return lidos
+
+    def erro(self, mensagem, codigo="", dados=None):
+        self.ex.erros += 1
+        SyncErro.objects.create(
+            execucao=self.ex, entidade=self.nome, codigo_sankhya=codigo, mensagem=mensagem[:2000], dados=dados
+        )
+
+    def executar(self, desde):
+        return self.processar(self.registros(desde))
+
+
+class ImportadorEmpresa(Importador):
+    nome, entidade, modelo = "empresas", m.EMPRESA, Empresa
+
+    def valores(self, r):
+        return {"nome": texto(r.get("NOMEFANTASIA")) or texto(r.get("RAZAOSOCIAL")),
+                "razao_social": texto(r.get("RAZAOSOCIAL")), "cnpj": texto(r.get("CGC")), "ativo": True}
+
+
+class ImportadorProjeto(Importador):
+    nome, entidade, modelo = "projetos", m.PROJETO, ProjetoObra
+
+    def valores(self, r):
+        return {"nome": texto(r.get("IDENTIFICACAO")), "abreviatura": texto(r.get("ABREVIATURA")),
+                "ativo": texto(r.get("ATIVO")).upper() != "N"}
+
+
+class ImportadorCentroCusto(Importador):
+    nome, entidade, modelo = "centros_custo", m.CENTRO_CUSTO, CentroCusto
+
+    def valores(self, r):
+        return {"nome": texto(r.get("DESCRCENCUS")), "ativo": texto(r.get("ATIVO")).upper() != "N"}
+
+
+class ImportadorCondicaoPagamento(Importador):
+    nome, entidade, modelo = "condicoes_pagamento", m.CONDICAO_PAGAMENTO, CondicaoPagamento
+
+    def processar(self, registros):
+        # TGFTPV guarda versões por data (DHALTER): fica a mais recente de cada código.
+        recentes: dict[str, dict] = {}
+        for r in registros:
+            c = self.codigo(r)
+            atual = recentes.get(c)
+            if atual is None or (data_hora(r.get("DHALTER")) or datetime.min.replace(tzinfo=timezone.utc)) >= (
+                data_hora(atual.get("DHALTER")) or datetime.min.replace(tzinfo=timezone.utc)
+            ):
+                recentes[c] = r
+        return super().processar(recentes.values())
+
+    def valores(self, r):
+        return {"nome": texto(r.get("DESCRTIPVENDA")), "ativo": texto(r.get("ATIVO")).upper() != "N"}
+
+
+class ImportadorProduto(Importador):
+    nome, entidade, modelo = "produtos", m.PRODUTO, ProdutoServico
+
+    def valores(self, r):
+        return {
+            "descricao": texto(r.get("DESCRPROD")), "unidade": texto(r.get("CODVOL")),
+            "grupo": texto(r.get("CODGRUPOPROD")), "marca": texto(r.get("MARCA")),
+            "ncm": texto(r.get("NCM")), "referencia": texto(r.get("REFERENCIA")),
+            "ativo": texto(r.get("ATIVO")).upper() != "N",
+        }
+
+
+class ImportadorFornecedor(Importador):
+    nome, entidade, modelo = "fornecedores", m.FORNECEDOR, Fornecedor
+
+    def valores(self, r):
+        return {
+            "razao_social": texto(r.get("RAZAOSOCIAL")) or texto(r.get("NOMEPARC")),
+            "nome_fantasia": texto(r.get("NOMEPARC")), "cnpj": texto(r.get("CGC_CPF")),
+            "inscricao_estadual": texto(r.get("IDENTINSCESTAD")), "email": texto(r.get("EMAIL")),
+            "telefone": texto(r.get("TELEFONE")), "ativo": texto(r.get("ATIVO")).upper() != "N",
+        }
+
+
+class ImportadorPedido(Importador):
+    nome, entidade, modelo = "pedidos", m.PEDIDO, PedidoCompra
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.tops = TopSankhya.codigos(TopSankhya.Tipo.PEDIDO_COMPRA)
+
+    def criterio(self, desde):
+        expr, params = super().criterio(desde)
+        tops = ",".join(str(int(t)) for t in self.tops)
+        filtro = f"this.CODTIPOPER IN ({tops})"
+        return (f"{filtro} AND {expr}" if expr else filtro), params
+
+    def executar(self, desde):
+        if not self.tops:
+            raise ErroSankhya(
+                "Nenhuma TOP de pedido de compra configurada. Cadastre as TOPs em Integração Sankhya > TOPs."
+            )
+        cabecalhos = self.processar(self.registros(desde))
+        nunotas = [int(self.codigo(c)) for c in cabecalhos]
+        for i in range(0, len(nunotas), LOTE_ITENS):
+            lote = nunotas[i : i + LOTE_ITENS]
+            self.importar_itens(lote)
+            self.atualizar_aprovacao(lote, {self.codigo(c): c for c in cabecalhos})
+        self.atualizar_compradores_e_entrega(nunotas)
+        return cabecalhos
+
+    def valores(self, r):
+        for campo, modelo in (("CODPARC", Fornecedor),):
+            if texto(r.get(campo)) and not _id_por_codigo(modelo, r.get(campo)):
+                self.erro(f"Fornecedor {texto(r.get(campo))} ainda não importado; pedido ficará sem fornecedor.",
+                          texto(r.get("NUNOTA")))
+        return {
+            "numero": texto(r.get("NUMNOTA")) or texto(r.get("NUNOTA")),
+            "top_codigo": int(texto(r.get("CODTIPOPER")) or 0) or None,
+            "empresa_id": _id_por_codigo(Empresa, r.get("CODEMP")),
+            "fornecedor_id": _id_por_codigo(Fornecedor, r.get("CODPARC")),
+            "projeto_id": _id_por_codigo(ProjetoObra, r.get("CODPROJ")),
+            "centro_custo_id": _id_por_codigo(CentroCusto, r.get("CODCENCUS")),
+            "condicao_pagamento_id": _id_por_codigo(CondicaoPagamento, r.get("CODTIPVENDA")),
+            "codigo_comprador_sankhya": texto(r.get("CODVEND")),
+            "data_emissao": data(r.get("DTNEG")),
+            "data_prevista_erp": data(r.get("DTPREVENT")),
+            "valor_total": decimal(r.get("VLRNOTA")).quantize(Decimal("0.01")),
+            "observacoes_erp": texto(r.get("OBSERVACAO")),
+        }
+
+    def importar_itens(self, nunotas):
+        e = m.ITEM_PEDIDO
+        regs = self.cliente.carregar_todos(
+            e.nome, list(e.campos), criterio=f"this.NUNOTA IN ({','.join(map(str, nunotas))})"
+        )
+        for r in regs:
+            codigo = f"{texto(r.get('NUNOTA'))}-{texto(r.get('SEQUENCIA'))}"
+            try:
+                pedido_id = _id_por_codigo(PedidoCompra, r.get("NUNOTA"))
+                produto_id = _id_por_codigo(ProdutoServico, r.get("CODPROD"))
+                descricao = ""
+                if produto_id:
+                    descricao = ProdutoServico.objects.filter(pk=produto_id).values_list("descricao", flat=True).first()
+                SyncRegistro.objects.create(execucao=self.ex, entidade="itens_pedido", codigo_sankhya=codigo, dados=r)
+                with transaction.atomic():
+                    aplicar(PedidoItem, codigo, {
+                        "pedido_id": pedido_id, "sequencia": int(texto(r.get("SEQUENCIA")) or 0),
+                        "produto_id": produto_id, "descricao": descricao or f"Produto {texto(r.get('CODPROD'))}",
+                        "unidade": texto(r.get("CODVOL")),
+                        "quantidade_pedida": decimal(r.get("QTDNEG")),
+                        "quantidade_entregue": decimal(r.get("QTDENTREGUE")),
+                        "valor_unitario": decimal(r.get("VLRUNIT")),
+                        "valor_total": decimal(r.get("VLRTOT")).quantize(Decimal("0.01")),
+                        "cancelado": False,
+                    })
+            except Exception as ex:  # noqa: BLE001
+                self.erro(f"Item {codigo}: {ex}", codigo, r)
+
+    def atualizar_aprovacao(self, nunotas, cabecalhos):
+        e = m.LIBERACAO
+        libs: dict[str, list[dict]] = {}
+        try:
+            for r in self.cliente.carregar_todos(
+                e.nome, list(e.campos),
+                criterio=f"this.TABELA = 'TGFCAB' AND this.NUCHAVE IN ({','.join(map(str, nunotas))})",
+            ):
+                libs.setdefault(texto(r.get("NUCHAVE")), []).append(r)
+        except ErroSankhya as ex:
+            self.erro(f"Não foi possível ler as liberações (TSILIB): {ex}. Usando a situação do pedido.")
+        for nunota in map(str, nunotas):
+            status, quando = status_aprovacao(libs.get(nunota, []), cabecalhos.get(nunota, {}))
+            p = PedidoCompra.objects.filter(codigo_sankhya=nunota).first()
+            if p and (p.status_aprovacao != status or p.data_aprovacao != quando):
+                p.status_aprovacao, p.data_aprovacao = status, quando
+                p.save()
+
+    def atualizar_compradores_e_entrega(self, nunotas):
+        compradores = dict(
+            Usuario.objects.exclude(codigo_sankhya="").values_list("codigo_sankhya", "pk")
+        )
+        for p in PedidoCompra.objects.filter(codigo_sankhya__in=[str(n) for n in nunotas]).prefetch_related("itens__produto"):
+            mudou = False
+            if not p.comprador_definido_manualmente:
+                novo = compradores.get(p.codigo_comprador_sankhya)
+                if novo != p.comprador_id:
+                    p.comprador_id, mudou = novo, True
+            fluxo = p.calcular_fluxo()
+            if fluxo != p.fluxo:
+                p.fluxo, mudou = fluxo, True
+            entrega = p.calcular_status_entrega()
+            if entrega != p.status_entrega:
+                p.status_entrega, mudou = entrega, True
+                if entrega == StatusEntrega.ENTREGUE and not p.data_entrega_efetiva:
+                    p.data_entrega_efetiva = timezone.localdate()
+            if mudou:
+                p.save()
+
+
+def status_aprovacao(liberacoes: list[dict], cabecalho: dict):
+    if liberacoes:
+        if any(sim(r.get("REPROVADO")) for r in liberacoes):
+            return StatusAprovacao.REPROVADO, None
+        if all(data_hora(r.get("DHLIB")) for r in liberacoes):
+            return StatusAprovacao.APROVADO, max(data_hora(r.get("DHLIB")) for r in liberacoes)
+        return StatusAprovacao.AGUARDANDO, None
+    if texto(cabecalho.get("STATUSNOTA")).upper() in m.STATUSNOTA_APROVADO:
+        return StatusAprovacao.APROVADO, None
+    return StatusAprovacao.AGUARDANDO, None
+
+
+IMPORTADORES = {
+    i.nome: i for i in (
+        ImportadorEmpresa, ImportadorProjeto, ImportadorCentroCusto, ImportadorCondicaoPagamento,
+        ImportadorFornecedor, ImportadorProduto, ImportadorPedido,
+    )
+}
+CADASTROS = ["empresas", "projetos", "centros_custo", "condicoes_pagamento", "fornecedores", "produtos"]
+ORDEM = CADASTROS + ["pedidos"]
+
+
+def _ultima_sincronizacao(nome) -> datetime | None:
+    ex = (
+        SyncExecucao.objects.filter(
+            entidade=nome, situacao__in=[SyncExecucao.Situacao.SUCESSO, SyncExecucao.Situacao.SUCESSO_COM_ERROS]
+        ).order_by("-iniciado_em").first()
+    )
+    return ex.iniciado_em - timedelta(minutes=10) if ex else None
+
+
+def importar(nome: str, *, gatilho=SyncExecucao.Gatilho.AGENDADO, usuario=None, completo=False,
+             cliente: ClienteSankhya | None = None) -> SyncExecucao:
+    from django.conf import settings
+
+    classe = IMPORTADORES[nome]
+    andamento = SyncExecucao.objects.filter(
+        entidade=nome, situacao=SyncExecucao.Situacao.EM_ANDAMENTO,
+        iniciado_em__gte=timezone.now() - timedelta(minutes=30),
+    ).first()
+    if andamento:
+        return andamento  # já há uma importação desta entidade rodando
+    desde = None if completo else _ultima_sincronizacao(nome)
+    ex = SyncExecucao.objects.create(
+        entidade=nome, gatilho=gatilho, disparado_por=usuario, ambiente=settings.SANKHYA_ENV
+    )
+    try:
+        cliente = cliente or ClienteSankhya.das_configuracoes()
+        with contexto.contexto_sistema("Sankhya"):
+            classe(cliente, ex).executar(desde)
+        ex.situacao = SyncExecucao.Situacao.SUCESSO_COM_ERROS if ex.erros else SyncExecucao.Situacao.SUCESSO
+        ex.mensagem = ("Importação completa" if desde is None else f"Alterados desde {formato_sankhya(desde)}") + (
+            f" · {ex.erros} erro(s), veja a lista de erros." if ex.erros else ""
+        )
+    except ErroSankhya as e:
+        ex.situacao, ex.mensagem = SyncExecucao.Situacao.FALHA, str(e)
+    except Exception as e:  # noqa: BLE001
+        log.exception("Falha na importação %s", nome)
+        ex.situacao, ex.mensagem = SyncExecucao.Situacao.FALHA, f"Erro inesperado: {e}"
+    ex.finalizado_em = timezone.now()
+    ex.save()
+    return ex
+
+
+def importar_varios(nomes, **kw) -> list[SyncExecucao]:
+    cliente = kw.pop("cliente", None)
+    try:
+        cliente = cliente or ClienteSankhya.das_configuracoes()
+    except ErroSankhya:
+        cliente = None  # cada execução registrará a falha de credenciais
+    return [importar(n, cliente=cliente, **kw) for n in nomes]

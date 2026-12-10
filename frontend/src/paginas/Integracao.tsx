@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, enviar } from '../api'
 import { useAuth } from '../auth'
-import { Botao, Cartao, dataHora, Selo, Titulo } from '../componentes/ui'
-import type { ExecucaoSync } from '../tipos'
+import { Botao, Cartao, classeInput, dataHora, Selo, Titulo } from '../componentes/ui'
+import type { ExecucaoSync, Top } from '../tipos'
+import { useState } from 'react'
 
 interface Status {
   ambiente: string
@@ -20,6 +21,10 @@ export default function Integracao() {
   const testar = useMutation({
     mutationFn: () => enviar<ExecucaoSync>('/sankhya/testar-conexao/', {}),
     onSettled: () => qc.invalidateQueries({ queryKey: ['sankhya-status'] }),
+  })
+  const sincronizar = useMutation({
+    mutationFn: (entidades: string[] | null) => enviar('/sankhya/sincronizar/', entidades ? { entidades } : {}),
+    onSettled: () => setTimeout(() => qc.invalidateQueries({ queryKey: ['sankhya-status'] }), 1500),
   })
   const s = status.data
   const ultima = s?.execucoes.find((e) => e.entidade === 'conexao')
@@ -55,8 +60,19 @@ export default function Integracao() {
           ) : (
             <p className="text-sm text-slate-500">Somente o coordenador dispara sincronizações.</p>
           )}
-          <p className="mt-3 text-xs text-slate-500">Importação de pedidos, itens e produtos: Fase 1.</p>
+          {tem('sankhya.sincronizar') && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Botao variante="secundario" disabled={sincronizar.isPending} onClick={() => sincronizar.mutate(['pedidos'])}>Sincronizar pedidos</Botao>
+              <Botao variante="secundario" disabled={sincronizar.isPending} onClick={() => sincronizar.mutate(null)}>Sincronizar tudo</Botao>
+            </div>
+          )}
+          {sincronizar.isSuccess && <p className="mt-2 text-xs text-green-700">Sincronização iniciada. O histórico abaixo se atualiza sozinho.</p>}
+          <p className="mt-3 text-xs text-slate-500">Automático: cadastros a cada hora; pedidos a cada 15 min (6h às 21h, seg a sáb).</p>
         </Cartao>
+      </div>
+
+      <div className="mt-4">
+        <Tops />
       </div>
 
       <div className="mt-4">
@@ -90,5 +106,68 @@ export default function Integracao() {
         </Cartao>
       </div>
     </>
+  )
+}
+
+function Tops() {
+  const { tem } = useAuth()
+  const qc = useQueryClient()
+  const tops = useQuery({ queryKey: ['tops'], queryFn: () => api<Top[]>('/tops/') })
+  const [novo, setNovo] = useState({ codigo: '', descricao: '', tipo: 'PEDIDO_COMPRA', fluxo: '' })
+  const [erro, setErro] = useState('')
+  const alternar = useMutation({
+    mutationFn: (t: Top) => enviar(`/tops/${t.id}/`, { ativo: !t.ativo }, 'PATCH'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tops'] }),
+  })
+  const criar = useMutation({
+    mutationFn: () => enviar('/tops/', { ...novo, codigo: Number(novo.codigo) }),
+    onSuccess: () => { setNovo({ codigo: '', descricao: '', tipo: 'PEDIDO_COMPRA', fluxo: '' }); setErro(''); qc.invalidateQueries({ queryKey: ['tops'] }) },
+    onError: (e: Error) => setErro(e.message),
+  })
+  const pode = tem('sankhya.configurar')
+  const TIPOS: Record<string, string> = {
+    PEDIDO_COMPRA: 'Pedido de compra', NOTA_ENTRADA: 'Nota de entrada', REQUISICAO: 'Requisição',
+    PEDIDO_REMESSA: 'Pedido de remessa', RESERVA: 'Reserva', REMESSA: 'Remessa', RETORNO: 'Retorno',
+  }
+  const FLUXOS: Record<string, string> = {
+    '': '—', CONSUMO_INTERNO: 'Consumo interno', SEGURANCA_FERRAMENTAS: 'EPI e ferramentas', ATIVOS: 'Ativos',
+    OBRAS: 'Obras', PRODUCAO: 'Produção', VARIOS: 'Mais de um fluxo (decide pelo grupo do produto)',
+  }
+  return (
+    <Cartao titulo="TOPs do Sankhya">
+      <p className="mb-3 text-sm text-slate-600">Só as TOPs ativas do tipo <strong>Pedido de compra</strong> são importadas e acompanhadas. As de nota de entrada serão usadas na conferência da Fase 2.</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase text-slate-500">
+            <tr><th className="py-1 pr-3">TOP</th><th className="py-1 pr-3">Descrição</th><th className="py-1 pr-3">Tipo</th><th className="py-1 pr-3">Fluxo</th><th className="py-1">Ativa</th></tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {tops.data?.map((t) => (
+              <tr key={t.id} className={t.tipo === 'PEDIDO_COMPRA' ? 'bg-blue-50/40' : ''}>
+                <td className="py-1.5 pr-3 font-medium tabular-nums">{t.codigo}</td>
+                <td className="py-1.5 pr-3">{t.descricao}</td>
+                <td className="py-1.5 pr-3">{t.tipo_nome}</td>
+                <td className="py-1.5 pr-3">{t.fluxo_nome}</td>
+                <td className="py-1.5"><input type="checkbox" checked={t.ativo} disabled={!pode} onChange={() => alternar.mutate(t)} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pode && (
+        <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); criar.mutate() }}>
+          <input className={`${classeInput} w-24`} placeholder="Código" required value={novo.codigo} onChange={(e) => setNovo({ ...novo, codigo: e.target.value })} />
+          <input className={`${classeInput} w-64`} placeholder="Descrição" required value={novo.descricao} onChange={(e) => setNovo({ ...novo, descricao: e.target.value })} />
+          <select className={`${classeInput} w-auto`} value={novo.tipo} onChange={(e) => setNovo({ ...novo, tipo: e.target.value })}>
+            {Object.entries(TIPOS).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+          </select>
+          <select className={`${classeInput} w-auto`} value={novo.fluxo} onChange={(e) => setNovo({ ...novo, fluxo: e.target.value })}>
+            {Object.entries(FLUXOS).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+          </select>
+          <Botao type="submit" variante="secundario">Adicionar TOP</Botao>
+          {erro && <span className="text-sm text-red-700">{erro}</span>}
+        </form>
+      )}
+    </Cartao>
   )
 }
