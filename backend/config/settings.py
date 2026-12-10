@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "fornecedores",
     "requisicoes",
     "contratos",
+    "indicadores",
+    "relatorios",
 ]
 
 MIDDLEWARE = [
@@ -146,6 +148,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
+    # WeasyPrint e fontTools detalham demais ao gerar PDF: só avisos e erros.
+    "loggers": {"fontTools": {"level": "WARNING"}, "weasyprint": {"level": "WARNING"}},
 }
 
 # --- E-mail dos avisos (imediato para críticos, resumo diário às 8h) ---

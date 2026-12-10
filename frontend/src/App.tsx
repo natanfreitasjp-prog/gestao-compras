@@ -14,6 +14,8 @@ import Entregas from './paginas/Entregas'
 import RequisicaoDetalhe from './paginas/RequisicaoDetalhe'
 import Requisicoes from './paginas/Requisicoes'
 import Desempenho from './paginas/Desempenho'
+import DesempenhoComprador from './paginas/DesempenhoComprador'
+import Relatorios from './paginas/Relatorios'
 import FornecedorDetalhe from './paginas/FornecedorDetalhe'
 import Fornecedores from './paginas/Fornecedores'
 import Homologacao from './paginas/Homologacao'
@@ -42,6 +44,8 @@ export default function App() {
         {tem('followup.configurar') && <Route path="followup/regras" element={<Regras />} />}
         {tem('tarefas.ver') && <Route path="tarefas" element={<Tarefas />} />}
         {tem('indicadores.ver') && <Route path="indicadores" element={<Desempenho />} />}
+        {tem('indicadores.ver') && <Route path="indicadores/:id" element={<DesempenhoComprador />} />}
+        {tem('relatorios.ver') && <Route path="relatorios" element={<Relatorios />} />}
         {tem('fornecedores.ver') && <Route path="fornecedores" element={<Fornecedores />} />}
         {tem('fornecedores.ver') && <Route path="fornecedores/:id" element={<FornecedorDetalhe />} />}
         {tem('fornecedores.ver') && <Route path="homologacao" element={<Homologacao />} />}

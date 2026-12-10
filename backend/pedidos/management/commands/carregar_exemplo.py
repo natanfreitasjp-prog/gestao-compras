@@ -105,6 +105,7 @@ class Command(BaseCommand):
         self.acompanhamento(rnd, compradores)
         self.fornecedores(rnd, compradores)
         self.complementar(rnd, compradores)
+        self.gerencial(compradores)
 
     def acompanhamento(self, rnd, compradores):
         """Fase 2: criticidade, alguns follow-ups e tarefas de EXEMPLO, e os avisos."""
@@ -186,6 +187,21 @@ class Command(BaseCommand):
                 servicos.MetaCaptacao.objects.get_or_create(usuario=c, mes=hoje.replace(day=1), categoria=None,
                                                             defaults={"quantidade": 2})
         self.stdout.write(self.style.SUCCESS("Vendor List e captação de EXEMPLO prontas."))
+
+    def gerencial(self, compradores):
+        """Fase 5: metas do mês de EXEMPLO (individuais e uma coletiva)."""
+        from indicadores.models import MetaIndicador
+
+        mes = timezone.localdate().replace(day=1)
+        if MetaIndicador.objects.filter(mes=mes, observacao__startswith="EXEMPLO").exists():
+            return
+        obs = "EXEMPLO: meta de demonstração"
+        MetaIndicador.objects.create(usuario=None, indicador="followups_em_dia_pct", mes=mes, alvo=90, observacao=obs)
+        MetaIndicador.objects.create(usuario=None, indicador="fornecedores_prospectados", mes=mes, alvo=10, observacao=obs)
+        for u in compradores:
+            MetaIndicador.objects.create(usuario=u, indicador="tarefas_no_prazo_pct", mes=mes, alvo=85, observacao=obs)
+            MetaIndicador.objects.create(usuario=u, indicador="pedidos_atrasados", mes=mes, alvo=3, observacao=obs)
+        self.stdout.write(self.style.SUCCESS("Metas de EXEMPLO do mês criadas."))
 
     def complementar(self, rnd, compradores):
         """Fase 4: requisições ligadas aos pedidos, contratos/locações e tarefas recorrentes de EXEMPLO."""
