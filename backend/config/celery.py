@@ -41,4 +41,9 @@ app.conf.beat_schedule = {
         "task": "tarefas.gerar_recorrentes",
         "schedule": crontab(minute=30, hour=6, day_of_week="1-5"),
     },
+    # Foto semanal dos indicadores (semana encerrada): segunda, 1h.
+    "indicadores-gravar-semana": {
+        "task": "indicadores.gravar_semana",
+        "schedule": crontab(minute=0, hour=1, day_of_week="1"),
+    },
 }

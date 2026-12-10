@@ -289,22 +289,29 @@ export interface Tarefa {
   atribuicoes?: { id: number; anterior_nome: string | null; novo_nome: string; usuario_nome: string; motivo: string; registrado_em: string }[]
 }
 
+export interface ItemCatalogo { chave: string; nome: string; tipo: 'pct' | 'qtd' | 'horas'; sentido: number; na_nota: boolean }
+
 export interface IndicadoresComprador {
   usuario: number
   nome: string
-  pedidos_abertos: number
-  followups_registrados: number
-  followups_em_dia_pct: number | null
-  followups_vencidos: number
-  qualidade_followup_pct: number | null
-  pedidos_atrasados: number
-  entregas_no_prazo_pct: number | null
-  tarefas_concluidas: number
-  tarefas_no_prazo_pct: number | null
-  tarefas_atrasadas: number
-  horas_ate_ciencia: number | null
-  avisos_escalados: number
-  mudancas_de_previsao: number
+  nota: number | null
+  posicao: number | null
+  [indicador: string]: number | string | null
+}
+
+export interface MetaProgresso {
+  id: string
+  usuario: number | null
+  nome: string
+  indicador: string
+  indicador_nome: string
+  tipo: string
+  sentido: number
+  alvo: string
+  valor: number | null
+  pct: number | null
+  atingida: boolean | null
+  observacao: string
 }
 
 export interface Categoria {

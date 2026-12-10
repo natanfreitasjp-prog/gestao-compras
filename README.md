@@ -17,6 +17,7 @@ telas e fases) está no documento de planejamento do projeto.
 | Filas e rotinas | Celery + Redis (Celery Beat para agendamentos) |
 | Login | Google (Workspace da empresa), restrito ao domínio |
 | Integração | API Gateway oficial do Sankhya, OAuth 2.0, somente leitura |
+| Relatórios | Excel com openpyxl, PDF com WeasyPrint (no Docker a imagem já instala Pango e a fonte DejaVu) |
 | Hospedagem prevista | Google Cloud (Cloud Run, Cloud SQL, Cloud Storage) |
 
 ## Estrutura
@@ -45,7 +46,9 @@ frontend/
 
 ### Opção 2: sem Docker
 
-Requer Python 3.12+, Node 22+, PostgreSQL 16 e Redis rodando localmente.
+Requer Python 3.12+, Node 22+, PostgreSQL 16 e Redis rodando localmente. Para o PDF dos
+relatórios, o WeasyPrint precisa do Pango (no Ubuntu: `apt install libpango-1.0-0 libpangoft2-1.0-0`;
+no Windows, veja a documentação do WeasyPrint).
 
 ```bash
 cp .env.example .env            # e preencha
@@ -212,6 +215,28 @@ e-mails imediatos a cada 5 minutos e resumo diário às 8h (dias úteis).
   às 6h30 dos dias úteis. Se o dia cair em feriado ou fim de semana, a tarefa
   sai no próximo dia útil.
 
+## Gestão gerencial (Fase 5)
+
+- **Desempenho dos compradores** (`/indicadores`): nota de 0 a 100 por período,
+  média ponderada de follow-ups em dia, qualidade do follow-up, tarefas no prazo,
+  entregas no prazo, previsão confiável e atrasos tratados em até 1 dia útil.
+  Quantidade de registros sozinha não entra na nota. Indicador sem base no
+  período (por exemplo, nenhuma entrega) fica de fora e os pesos dos outros são
+  redistribuídos. O coordenador ajusta os pesos na aba "Pesos da nota".
+- **Ranking e comparativo**: o coordenador vê a equipe toda; o comprador vê só
+  os próprios números e a sua posição no ranking da equipe.
+- **Detalhe do comprador** (`/indicadores/<id>`): nota, evolução semanal das
+  últimas 8 semanas (foto gravada toda segunda à 1h, imutável), indicadores
+  agrupados e os registros que explicam os números (pedidos sem follow-up,
+  atrasados, tarefas abertas, últimos follow-ups).
+- **Metas** individuais e coletivas por mês, com progresso. Para indicadores em
+  que menos é melhor (pedidos atrasados), o alvo é um máximo.
+- **Relatórios** (`/relatorios`): os 13 relatórios do escopo, com filtros por
+  período, responsável, fornecedor, obra, situação e busca. A tela mostra a
+  prévia (até 200 linhas) e o Excel/PDF traz todas as linhas com os mesmos
+  filtros, o texto dos filtros, quem gerou e quando. O perfil Consulta vê a
+  prévia mas não exporta. Cada relatório só aparece para quem vê o módulo dele.
+
 ### Dados de exemplo
 
 Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
@@ -221,7 +246,7 @@ python manage.py carregar_exemplo
 ```
 
 Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas). O comando
-também cria follow-ups, tarefas, avisos, requisições, contratos, locações e rotinas de EXEMPLO.
+também cria follow-ups, tarefas, avisos, requisições, contratos, locações, rotinas e metas de EXEMPLO.
 
 ## Regras que o código garante
 
@@ -241,7 +266,7 @@ também cria follow-ups, tarefas, avisos, requisições, contratos, locações e
 - [x] Fase 2: follow-up, confronto pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas
 - [x] Fase 3: Vendor List, homologação, documentos, captação e metas
 - [x] Fase 4: requisições, contratos e locações, entregas, calendário, rotinas
-- [ ] Fase 5: indicadores, ranking, relatórios Excel/PDF
+- [x] Fase 5: indicadores, ranking, metas, relatórios Excel/PDF
 - [ ] Fase 6: requisições, aprovações e financeiro do Sankhya, conciliação, monitoramento
 
 Dados de teste em homologação são sempre marcados como EXEMPLO.

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4 landscape; margin: 12mm 10mm 14mm;
+    @bottom-right { content: "Página " counter(page) " de " counter(pages); font-family: "DejaVu Sans", sans-serif; font-size: 8pt; color: #64748b; }
+    @bottom-left { content: "{{ titulo }} · gerado em {{ gerado_em|date:'d/m/Y H:i' }}"; font-family: "DejaVu Sans", sans-serif; font-size: 8pt; color: #64748b; } }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8pt; color: #0f172a; }
+  h1 { font-size: 14pt; margin: 0 0 2mm; color: #1e3a8a; }
+  .sub { color: #475569; margin-bottom: 1mm; }
+  .exemplo { color: #b45309; font-weight: bold; margin: 1mm 0; }
+  .resumo { margin: 3mm 0; display: flex; flex-wrap: wrap; gap: 2mm; }
+  .resumo div { border: 1px solid #cbd5e1; border-radius: 2mm; padding: 1.5mm 3mm; }
+  .resumo b { font-size: 10pt; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  th { background: #1e40af; color: #fff; text-align: left; padding: 1.5mm; font-weight: bold; }
+  td { padding: 1.2mm 1.5mm; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  td.moeda, td.numero, td.pct { text-align: right; white-space: nowrap; }
+  td.data, td.datahora { white-space: nowrap; }
+  .vazio { color: #64748b; padding: 4mm 0; }
+</style>
+</head>
+<body>
+  <h1>{{ titulo }}</h1>
+  <div class="sub">Filtros: {{ filtros }}</div>
+  <div class="sub">Gerado em {{ gerado_em|date:"d/m/Y H:i" }} por {{ gerado_por }} · {{ total }} registro{{ total|pluralize }}</div>
+  {% if exemplo %}<div class="exemplo">Atenção: há dados demonstrativos (EXEMPLO) neste relatório.</div>{% endif %}
+  {% if resumo %}<div class="resumo">{% for k, v in resumo %}<div>{{ k }}: <b>{{ v }}</b></div>{% endfor %}</div>{% endif %}
+  {% if linhas %}
+  <table>
+    <thead><tr>{% for c in colunas %}<th>{{ c.titulo }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for linha in linhas %}<tr>{% for v, tipo in linha %}<td class="{{ tipo }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="vazio">Nenhum registro com estes filtros.</p>{% endif %}
+</body>
+</html>

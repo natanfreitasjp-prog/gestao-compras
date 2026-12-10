@@ -11,6 +11,8 @@ from cadastros import api as cadastros
 from pedidos import api as pedidos
 from requisicoes import api as requisicoes
 from contratos import api as contratos
+from indicadores import api as indicadores
+from relatorios import api as relatorios
 from sankhya import api as sankhya
 from tarefas import api as tarefas
 
@@ -28,6 +30,7 @@ router.register("metas-captacao", fornecedores.MetaViewSet, basename="meta-capta
 router.register("requisicoes", requisicoes.RequisicaoViewSet, basename="requisicao")
 router.register("contratos", contratos.ContratoViewSet, basename="contrato")
 router.register("locacoes", contratos.LocacaoViewSet, basename="locacao")
+router.register("metas-indicadores", indicadores.MetaViewSet, basename="meta-indicador")
 router.register("tops", sankhya.TopViewSet, basename="top")
 router.register("tarefas", tarefas.TarefaViewSet, basename="tarefa")
 router.register("tarefas-recorrentes", tarefas.RecorrenteViewSet, basename="tarefa-recorrente")
@@ -65,5 +68,10 @@ urlpatterns = [
     path("api/captacao/painel/", fornecedores.painel_captacao),
     path("api/acompanhamento/configuracao/", acompanhamento.configuracao),
     path("api/indicadores/desempenho/", acompanhamento.desempenho),
+    path("api/indicadores/painel/", indicadores.painel_indicadores),
+    path("api/indicadores/comprador/<int:pk>/", indicadores.painel_comprador),
+    path("api/indicadores/configuracao/", indicadores.configuracao),
+    path("api/relatorios/", relatorios.lista),
+    path("api/relatorios/<slug:chave>/", relatorios.gerar),
     path("api/", include(router.urls)),
 ]

@@ -230,74 +230,13 @@ class FeriadoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Dest
 
 
 # ---------------- desempenho do comprador ----------------
-def _pct(parte, total):
-    return round(100 * parte / total, 1) if total else None
-
-
-def indicadores_comprador(u, de: date, ate: date) -> dict:
-    hoje = timezone.localdate()
-    pedidos = PedidoCompra.objects.filter(comprador=u)
-    abertos = _abertos(pedidos)
-    n_abertos = abertos.count()
-    vencidos = abertos.filter(proximo_followup__lt=hoje).count()
-    fus = Followup.objects.filter(usuario=u, registrado_em__date__gte=de, registrado_em__date__lte=ate)
-    n_fus = fus.count()
-    completos = sum(1 for f in fus.only("fornecedor_retornou", "proxima_data", "previsao_nova",
-                                         "previsao_anterior", "justificativa") if f.completo)
-    atrasados = sum(1 for p in abertos.only("previsao_interna", "data_prevista_erp", "status_entrega",
-                                            "status_aprovacao") if p.atrasado)
-    entregues = pedidos.filter(status_entrega=StatusEntrega.ENTREGUE, data_entrega_efetiva__gte=de,
-                               data_entrega_efetiva__lte=ate)
-    n_entregues = entregues.count()
-    no_prazo = sum(1 for p in entregues if p.previsao_vigente is None or p.data_entrega_efetiva <= p.previsao_vigente)
-    tarefas = Tarefa.objects.filter(responsavel=u)
-    concl = tarefas.filter(concluida_em__date__gte=de, concluida_em__date__lte=ate,
-                           status__in=[Tarefa.Status.CONCLUIDA, Tarefa.Status.AGUARDANDO_APROVACAO])
-    n_concl = concl.count()
-    concl_prazo = concl.filter(concluida_em__date__lte=F("prazo")).count()
-    t_atrasadas = tarefas.filter(status__in=Tarefa.ABERTAS, prazo__lt=hoje).count()
-    ciencia = tarefas.filter(atribuida_em__date__gte=de, atribuida_em__date__lte=ate, ciente_em__isnull=False).aggregate(
-        media=Avg(F("ciente_em") - F("atribuida_em")))["media"]
-    escalados = Alerta.objects.filter(responsavel=u, escalado_em__date__gte=de, escalado_em__date__lte=ate).count()
-    previsao_mudou = fus.exclude(previsao_nova__isnull=True).count()
-    return {
-        "usuario": u.pk, "nome": str(u),
-        "pedidos_abertos": n_abertos,
-        "followups_registrados": n_fus,
-        "followups_em_dia_pct": _pct(n_abertos - vencidos, n_abertos),
-        "followups_vencidos": vencidos,
-        "qualidade_followup_pct": _pct(completos, n_fus),
-        "pedidos_atrasados": atrasados,
-        "entregas_no_prazo_pct": _pct(no_prazo, n_entregues),
-        "tarefas_concluidas": n_concl,
-        "tarefas_no_prazo_pct": _pct(concl_prazo, n_concl),
-        "tarefas_atrasadas": t_atrasadas,
-        "horas_ate_ciencia": round(ciencia.total_seconds() / 3600, 1) if ciencia else None,
-        "avisos_escalados": escalados,
-        "mudancas_de_previsao": previsao_mudou,
-    }
-
-
 @api_view(["GET"])
 @permission_classes([requer("indicadores.ver")])
 def desempenho(request):
-    """Painel de desempenho de acompanhamento. Período padrão: últimos 30 dias.
-    Sem `comprador`, o coordenador vê todos; o comprador vê só o próprio."""
-    hoje = timezone.localdate()
-    try:
-        de = date.fromisoformat(request.query_params.get("de") or str(hoje - timedelta(days=30)))
-        ate = date.fromisoformat(request.query_params.get("ate") or str(hoje))
-    except ValueError:
-        raise ValidationError({"detail": "Datas no formato AAAA-MM-DD."})
-    todos = request.user.tem_permissao("indicadores.ver_todos")
-    if request.query_params.get("comprador") or not todos:
-        usuarios = [_alvo(request, "indicadores.ver_todos")]
-    else:
-        usuarios = list(Usuario.objects.filter(is_active=True).filter(
-            Q(pedidos__isnull=False) | Q(tarefas__isnull=False) | Q(perfil__codigo="comprador")).distinct())
-    linhas = [indicadores_comprador(u, de, ate) for u in usuarios]
-    linhas.sort(key=lambda x: (-(x["followups_vencidos"] + x["tarefas_atrasadas"]), x["nome"]))
-    return Response({"de": de, "ate": ate, "compradores": linhas})
+    """Mantido por compatibilidade: o painel completo está em /api/indicadores/painel/."""
+    from indicadores.api import painel_indicadores
+
+    return painel_indicadores(request._request)
 
 
 # ---------------- Calendário de prazos ----------------
