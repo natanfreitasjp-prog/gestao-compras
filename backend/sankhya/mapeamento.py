@@ -60,7 +60,8 @@ PEDIDO = Entidade(
     nome="CabecalhoNota", tabela="TGFCAB", chave=("NUNOTA",),
     campos=(
         "NUNOTA", "NUMNOTA", "CODEMP", "CODPARC", "CODTIPOPER", "DTNEG", "DTPREVENT", "CODPROJ",
-        "CODCENCUS", "CODTIPVENDA", "CODVEND", "VLRNOTA", "OBSERVACAO", "STATUSNOTA", "PENDENTE", "DTALTER",
+        "CODCENCUS", "CODTIPVENDA", "CODVEND", "CODUSU", "VLRNOTA", "OBSERVACAO", "STATUSNOTA", "PENDENTE",
+        "DTALTER",
     ),
     campo_alteracao="DTALTER",
 )

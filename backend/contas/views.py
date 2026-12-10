@@ -174,3 +174,18 @@ def catalogo_permissoes(request):
     from . import permissoes
 
     return Response({"modulos": permissoes.MODULOS, "acoes": permissoes.ACOES})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def opcoes(request):
+    """Listas curtas para filtros e formulários: pessoas ativas que compram ou
+    coordenam, e obras ativas."""
+    from cadastros.models import ProjetoObra
+
+    pessoas = Usuario.objects.filter(is_active=True, perfil__codigo__in=["comprador", "coordenador"]) \
+        .order_by("first_name", "email")
+    return Response({
+        "pessoas": [{"id": u.pk, "nome": str(u), "perfil": u.perfil.codigo} for u in pessoas.select_related("perfil")],
+        "obras": [{"id": str(p.pk), "nome": str(p)} for p in ProjetoObra.objects.filter(ativo=True)],
+    })

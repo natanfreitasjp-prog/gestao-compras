@@ -177,6 +177,41 @@ e-mails imediatos a cada 5 minutos e resumo diário às 8h (dias úteis).
   CNPJ em vez de criar outro.
 - Arquivos ficam em `backend/media/` (fora do Git). Na nuvem, usar um bucket.
 
+## Gestão complementar (Fase 4)
+
+- **Requisições** (`/requisicoes`): lidas do Sankhya pelas TOPs do tipo
+  requisição (1213, 401, 403, configuráveis em Integração > TOPs), com itens e
+  aprovação (TSILIB). O vínculo com os pedidos gerados vem da TGFVAR
+  (NUNOTAORIG = requisição). A situação é calculada: aguardando aprovação,
+  aprovada, em compra (parcial), comprada, entregue, reprovada ou cancelada.
+  O tempo em dias úteis de cada etapa (aprovação, até o primeiro pedido, compra
+  de todos os itens, entrega) aparece na requisição e em média no painel.
+  O comprador é assumido do pedido gerado, e o coordenador pode atribuir.
+  O coordenador vê todas. O comprador vê as suas e as das obras onde compra
+  (obras dos pedidos em que ele é o comprador). Perfil só de consulta vê todas.
+- **Contratos e locações** (`/contratos`): locação, serviço, fornecimento
+  contínuo; vigência, valor mensal, índice e data de reajuste, renovação
+  automática e dias de aviso. Equipamentos locados com placa ou patrimônio,
+  obra, chegada, devolução prevista e cobrança por dia, semana ou mês (custo
+  mensal estimado). Linha do tempo imutável com medições, ocorrências,
+  renovações, reajustes, devoluções e encerramento. Para encerrar, tudo precisa
+  estar devolvido. Todos com acesso veem os contratos; o comprador altera os
+  seus, o coordenador altera todos. A aba "Equipamentos por obra" mostra o que
+  está em cada canteiro.
+- **Avisos de contrato**: fim próximo e vencido (exceto renovação automática),
+  reajuste próximo e devolução atrasada, para o responsável, com o mesmo
+  lembrete e escalonamento da Fase 2.
+- **Entregas** (`/entregas`): itens de pedidos aprovados ainda com saldo, pela
+  previsão do follow-up do item, do pedido ou do Sankhya. Atrasadas, hoje, 7 e
+  30 dias, sem previsão, e total por obra.
+- **Calendário** (`/calendario`): entregas, follow-ups, tarefas, documentos de
+  fornecedor, fim e reajuste de contratos, devoluções e necessidade das obras.
+  O comprador vê os seus prazos; o coordenador vê a equipe ou uma pessoa.
+- **Rotinas recorrentes** (em Tarefas): o coordenador define a rotina (todo dia
+  útil, semanal ou mensal, com prazo em dias úteis) e o sistema cria a tarefa
+  às 6h30 dos dias úteis. Se o dia cair em feriado ou fim de semana, a tarefa
+  sai no próximo dia útil.
+
 ### Dados de exemplo
 
 Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
@@ -186,7 +221,7 @@ python manage.py carregar_exemplo
 ```
 
 Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas). O comando
-também cria follow-ups, tarefas e avisos de EXEMPLO.
+também cria follow-ups, tarefas, avisos, requisições, contratos, locações e rotinas de EXEMPLO.
 
 ## Regras que o código garante
 
@@ -205,7 +240,7 @@ também cria follow-ups, tarefas e avisos de EXEMPLO.
 - [x] Fase 1: importação de pedidos com itens, catálogo de produtos, fornecedores, Dashboard
 - [x] Fase 2: follow-up, confronto pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas
 - [x] Fase 3: Vendor List, homologação, documentos, captação e metas
-- [ ] Fase 4: requisições, contratos e locações, entregas, calendário
+- [x] Fase 4: requisições, contratos e locações, entregas, calendário, rotinas
 - [ ] Fase 5: indicadores, ranking, relatórios Excel/PDF
 - [ ] Fase 6: requisições, aprovações e financeiro do Sankhya, conciliação, monitoramento
 

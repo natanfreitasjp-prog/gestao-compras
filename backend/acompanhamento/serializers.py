@@ -59,7 +59,7 @@ class DivergenciaSerializer(serializers.ModelSerializer):
     item_sequencia = serializers.IntegerField(source="item.sequencia", default=None, read_only=True)
     item_descricao = serializers.CharField(source="item.descricao", default=None, read_only=True)
     nota_numero = serializers.CharField(source="nota.numero", default=None, read_only=True)
-    responsavel_nome = serializers.CharField(source="responsavel.__str__", default=None, read_only=True)
+    responsavel_nome = serializers.StringRelatedField(source="responsavel", default=None)
 
     class Meta:
         model = Divergencia
@@ -69,7 +69,7 @@ class DivergenciaSerializer(serializers.ModelSerializer):
 
 
 class AlertaEventoSerializer(serializers.ModelSerializer):
-    usuario_nome = serializers.CharField(source="usuario.__str__", default=None, read_only=True)
+    usuario_nome = serializers.StringRelatedField(source="usuario", default=None)
     tipo_nome = serializers.CharField(source="get_tipo_display", read_only=True)
 
     class Meta:
@@ -80,7 +80,7 @@ class AlertaEventoSerializer(serializers.ModelSerializer):
 class AlertaSerializer(serializers.ModelSerializer):
     tipo_nome = serializers.CharField(source="get_tipo_display", read_only=True)
     estado_nome = serializers.CharField(source="get_estado_display", read_only=True)
-    responsavel_nome = serializers.CharField(source="responsavel.__str__", default=None, read_only=True)
+    responsavel_nome = serializers.StringRelatedField(source="responsavel", default=None)
     link = serializers.CharField(read_only=True)
 
     class Meta:

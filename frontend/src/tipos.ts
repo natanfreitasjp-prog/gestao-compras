@@ -409,3 +409,131 @@ export interface Oportunidade {
   motivo_descarte: string
   criado_em: string
 }
+
+// ---------- Fase 4 ----------
+export interface Etapa {
+  etapa: string
+  nome: string
+  inicio: string | null
+  fim: string | null
+  dias: number | null
+  em_andamento: boolean
+}
+
+export interface RequisicaoLista {
+  id: string
+  numero: string
+  codigo_sankhya: string | null
+  top_codigo: number | null
+  projeto: string | null
+  projeto_nome: string | null
+  centro_custo_nome: string | null
+  solicitante_sankhya: string
+  data_emissao: string | null
+  data_necessidade: string | null
+  valor_total: string
+  status_aprovacao: string
+  data_aprovacao: string | null
+  situacao: string
+  situacao_nome: string
+  data_primeiro_pedido: string | null
+  data_comprada: string | null
+  data_entregue: string | null
+  comprador: number | null
+  comprador_nome: string | null
+  exemplo: boolean
+  qtd_itens: number | null
+  origem: string
+}
+
+export interface RequisicaoDetalhe extends RequisicaoLista {
+  itens: {
+    id: string; sequencia: number; produto_codigo: string | null; descricao: string; unidade: string; quantidade: string
+    cancelado: boolean; pedidos: { pedido: string; numero: string; sequencia: number; quantidade: string; status_entrega: string }[]
+  }[]
+  etapas: Etapa[]
+  pedidos: { id: string; numero: string; fornecedor: string; data_emissao: string | null; status_aprovacao: string
+    status_entrega: string; previsao_vigente: string | null; comprador_nome: string }[]
+  observacoes_erp: string
+  observacoes_internas: string
+}
+
+export interface LocacaoItem {
+  id: string
+  contrato: string
+  contrato_numero: string
+  contrato_objeto: string
+  fornecedor_nome: string
+  responsavel_nome: string
+  descricao: string
+  identificacao: string
+  quantidade: string
+  valor_unitario: string
+  periodicidade: 'DIA' | 'SEMANA' | 'MES'
+  projeto: string | null
+  projeto_nome: string | null
+  entrada: string | null
+  devolucao_prevista: string | null
+  devolucao: string | null
+  em_uso: boolean
+  devolucao_atrasada: boolean
+}
+
+export interface Contrato {
+  id: string
+  tipo: string
+  tipo_nome: string
+  numero: string
+  objeto: string
+  fornecedor: string
+  fornecedor_nome: string
+  projeto: string | null
+  projeto_nome: string | null
+  responsavel: number
+  responsavel_nome: string
+  pedido: string | null
+  pedido_numero: string | null
+  inicio: string
+  fim: string | null
+  valor_mensal: string
+  valor_total: string
+  indice_reajuste: string
+  data_reajuste: string | null
+  renovacao_automatica: boolean
+  dias_aviso: number
+  status: string
+  observacoes: string
+  exemplo: boolean
+  vencido: boolean
+  dias_para_fim: number | null
+  itens_em_uso: number | null
+  devolucoes_atrasadas: number | null
+}
+
+export interface ContratoDetalhe extends Contrato {
+  itens: LocacaoItem[]
+  eventos: { id: string; tipo: string; tipo_nome: string; data: string; valor: string | null; descricao: string
+    item: string | null; usuario_nome: string; registrado_em: string }[]
+  custo: { itens_em_uso: number; custo_mensal_estimado: string }
+  pode_editar: boolean
+}
+
+export interface TarefaRecorrente {
+  id: string
+  titulo: string
+  descricao: string
+  responsavel: number
+  responsavel_nome: string
+  solicitante_nome: string
+  frequencia: 'DIARIA' | 'SEMANAL' | 'MENSAL'
+  frequencia_nome: string
+  dia_semana: number | null
+  dia_mes: number | null
+  prazo_dias: number
+  prioridade: string
+  categoria: string
+  exige_aprovacao: boolean
+  ativo: boolean
+  ultima_geracao: string | null
+  abertas: number
+}

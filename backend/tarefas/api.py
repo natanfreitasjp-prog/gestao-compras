@@ -9,7 +9,7 @@ from contas.drf import PermissaoPorAcao
 from contas.models import Usuario
 
 from . import servicos
-from .models import Tarefa, TarefaAtribuicao, TarefaComentario
+from .models import Tarefa, TarefaAtribuicao, TarefaComentario, TarefaRecorrente
 
 
 class ComentarioSerializer(serializers.ModelSerializer):
@@ -21,7 +21,7 @@ class ComentarioSerializer(serializers.ModelSerializer):
 
 
 class AtribuicaoSerializer(serializers.ModelSerializer):
-    anterior_nome = serializers.CharField(source="responsavel_anterior.__str__", default=None, read_only=True)
+    anterior_nome = serializers.StringRelatedField(source="responsavel_anterior", default=None)
     novo_nome = serializers.CharField(source="responsavel_novo.__str__", read_only=True)
     usuario_nome = serializers.CharField(source="usuario.__str__", read_only=True)
 
@@ -34,7 +34,7 @@ class TarefaSerializer(serializers.ModelSerializer):
     responsavel_nome = serializers.CharField(source="responsavel.__str__", read_only=True)
     solicitante_nome = serializers.CharField(source="solicitante.__str__", read_only=True)
     pedido_numero = serializers.CharField(source="pedido.numero", default=None, read_only=True)
-    fornecedor_nome = serializers.CharField(source="fornecedor.__str__", default=None, read_only=True)
+    fornecedor_nome = serializers.StringRelatedField(source="fornecedor", default=None)
     atrasada = serializers.BooleanField(read_only=True)
     aberta = serializers.BooleanField(read_only=True)
 
@@ -155,3 +155,61 @@ class TarefaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
     def comentar(self, request, pk=None):
         servicos.comentar(self.get_object(), request.user, request.data.get("texto", ""))
         return self._resposta(self.get_object())
+
+
+class RecorrenteSerializer(serializers.ModelSerializer):
+    responsavel_nome = serializers.CharField(source="responsavel.__str__", read_only=True)
+    solicitante_nome = serializers.CharField(source="solicitante.__str__", read_only=True)
+    frequencia_nome = serializers.CharField(source="get_frequencia_display", read_only=True)
+    abertas = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TarefaRecorrente
+        fields = ["id", "titulo", "descricao", "responsavel", "responsavel_nome", "solicitante", "solicitante_nome",
+                  "frequencia", "frequencia_nome", "dia_semana", "dia_mes", "prazo_dias", "prioridade", "categoria",
+                  "exige_aprovacao", "ativo", "ultima_geracao", "abertas"]
+        read_only_fields = ["solicitante", "ultima_geracao"]
+
+    def get_abertas(self, obj):
+        return obj.tarefas.filter(status__in=Tarefa.ABERTAS).count()
+
+    def validate(self, dados):
+        from copy import copy
+
+        from django.core.exceptions import ValidationError as ErroModelo
+
+        if dados.get("frequencia") == TarefaRecorrente.Frequencia.DIARIA:
+            dados["dia_semana"] = dados["dia_mes"] = None
+        inst = copy(self.instance) if self.instance else TarefaRecorrente()
+        for k, v in dados.items():
+            setattr(inst, k, v)
+        try:
+            inst.clean()
+        except ErroModelo as e:
+            raise ValidationError(e.message_dict)
+        return dados
+
+
+class RecorrenteViewSet(viewsets.ModelViewSet):
+    """Tarefas recorrentes (rotinas): o coordenador distribui; o sistema gera a
+    tarefa no dia certo, às 6h30."""
+
+    serializer_class = RecorrenteSerializer
+    permission_classes = [PermissaoPorAcao]
+    http_method_names = ["get", "post", "patch"]
+    permissoes_por_acao = {
+        "list": "tarefas.ver", "retrieve": "tarefas.ver", "create": "tarefas.atribuir",
+        "partial_update": "tarefas.atribuir",
+    }
+
+    def get_queryset(self):
+        u = self.request.user
+        qs = TarefaRecorrente.objects.select_related("responsavel", "solicitante")
+        if not u.tem_permissao("tarefas.ver_todos"):
+            qs = qs.filter(responsavel=u)
+        if self.request.query_params.get("ativo") == "1":
+            qs = qs.filter(ativo=True)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(solicitante=self.request.user)

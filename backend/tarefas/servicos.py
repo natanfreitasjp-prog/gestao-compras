@@ -4,6 +4,8 @@ troca de responsável com motivo."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -189,3 +191,47 @@ def comentar(t: Tarefa, usuario, texto: str):
     for destino in {t.responsavel_id, t.solicitante_id} - {usuario.pk}:
         alertas.notificar(destino, f"Comentário em: {t.titulo}", texto.strip(), _link(t), "AZUL")
     return c
+
+
+# ---------------- tarefas recorrentes ----------------
+def gerar_recorrentes(hoje=None) -> int:
+    """Gera, uma vez por dia, as tarefas das recorrências que vencem hoje.
+    Só em dia útil: recorrência que cairia em feriado/fim de semana é gerada no
+    próximo dia útil. Idempotente (usa `ultima_geracao`)."""
+    from acompanhamento.models import Feriado, eh_dia_util, somar_dias_uteis
+
+    from .models import TarefaRecorrente
+
+    hoje = hoje or timezone.localdate()
+    feriados = set(Feriado.objects.values_list("data", flat=True))
+    if not eh_dia_util(hoje, feriados):
+        return 0
+    geradas = 0
+    for r in TarefaRecorrente.objects.filter(ativo=True).select_related("responsavel", "solicitante"):
+        if r.ultima_geracao and r.ultima_geracao >= hoje:
+            continue
+        # dias desde a última verificação (no máximo 31) que deveriam ter gerado
+        inicio = r.ultima_geracao + timedelta(days=1) if r.ultima_geracao else hoje
+        inicio = max(inicio, hoje - timedelta(days=31))
+        d, devida = inicio, False
+        while d <= hoje:
+            if r.vence_em(d):
+                devida = True
+            d += timedelta(days=1)
+        with transaction.atomic():
+            TarefaRecorrente.objects.filter(pk=r.pk).update(ultima_geracao=hoje)
+            if not devida or not r.responsavel.is_active:
+                continue
+            prazo = somar_dias_uteis(hoje, r.prazo_dias) if r.prazo_dias else hoje
+            with contexto.contexto_sistema("Tarefas recorrentes"):
+                t = Tarefa.objects.create(
+                    titulo=r.titulo, descricao=r.descricao, responsavel=r.responsavel, solicitante=r.solicitante,
+                    prazo=prazo, prioridade=r.prioridade, categoria=r.categoria, exige_aprovacao=r.exige_aprovacao,
+                    recorrencia=r, atribuida_em=timezone.now(),
+                )
+                TarefaAtribuicao.objects.create(tarefa=t, responsavel_anterior=None, responsavel_novo=r.responsavel,
+                                                usuario=r.solicitante, motivo="Tarefa recorrente")
+            alertas.notificar(r.responsavel_id, f"Tarefa recorrente: {t.titulo}", f"Prazo {prazo:%d/%m/%Y}.",
+                              _link(t), "AZUL")
+            geradas += 1
+    return geradas
