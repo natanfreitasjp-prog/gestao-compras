@@ -22,6 +22,18 @@ app.conf.beat_schedule = {
         "schedule": crontab(minute="*/15", hour="6-21", day_of_week="1-6"),
     },
     # Avisos (prazos, follow-up, tarefas, divergências) com lembrete e escalonamento.
+    "sankhya-importar-financeiro": {
+        "task": "sankhya.importar_financeiro",
+        "schedule": crontab(minute=35, hour="6-21", day_of_week="1-6"),
+    },
+    "sankhya-conciliar": {
+        "task": "sankhya.conciliar",
+        "schedule": crontab(minute=30, hour=2),
+    },
+    "sankhya-pulso": {
+        "task": "sankhya.pulso",
+        "schedule": crontab(minute="*/5"),
+    },
     "acompanhamento-gerar-alertas": {
         "task": "acompanhamento.gerar_alertas",
         "schedule": crontab(minute=20, hour="7-19", day_of_week="1-6"),

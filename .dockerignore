@@ -1,0 +1,16 @@
+# Nada de segredos, dependências locais ou dados de desenvolvimento na imagem.
+.env
+.env.*
+!.env.example
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+frontend/node_modules
+frontend/dist
+backend/media
+backend/staticfiles
+backend/frontend_dist
+**/dump.rdb
+**/celerybeat-schedule*

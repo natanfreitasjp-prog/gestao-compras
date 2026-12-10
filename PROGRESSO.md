@@ -6,10 +6,12 @@
 - [x] **Fase 2**: follow-up, pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas (PR 3, na main)
 - [x] **Fase 3**: Vendor List, homologação, documentos, captação e metas (PR 4, na main)
 - [x] **Fase 4**: requisições, contratos e locações, entregas, calendário, rotinas recorrentes (PR 5, na main)
-- [ ] **Fase 5**: nota e ranking dos compradores com pesos configuráveis, metas individuais e coletivas,
-  evolução semanal, os 13 relatórios com prévia na tela e exportação em Excel e PDF.
-  Pronta e **em revisão** (branch `fase-5-indicadores`, base `main`).
-- [ ] **Fase 6**: requisições, aprovações e financeiro do Sankhya, conciliação noturna, monitoramento, virada para produção.
+- [x] **Fase 5**: indicadores, ranking, metas, 13 relatórios Excel/PDF (PR 6, na main)
+- [ ] **Fase 6**: liberações e financeiro do Sankhya, reimportação de um pedido, conciliação noturna,
+  monitoramento com avisos, imagem de produção e guia de implantação (DEPLOY.md).
+  Código pronto e **em revisão** (branch `fase-6-sankhya`, base `main`).
+  Falta a virada: implantar no Google Cloud com as credenciais de produção e
+  uma semana de sincronização sem divergências.
 
 ## Decisões registradas
 - **Requisições "da obra" do comprador**: mantida a regra atual. O comprador vê as requisições atribuídas
@@ -23,7 +25,11 @@
 - **E-mail dos avisos**: preencher `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` (SMTP da empresa).
   Sem isso os e-mails só aparecem no console.
 - Login Google: `GOOGLE_CLIENT_ID` e `GOOGLE_ALLOWED_DOMAINS`.
+- **Financeiro**: liberar o acesso do usuário de integração ao TGFFIN e então `SANKHYA_LER_FINANCEIRO=true`.
+- **Produção** (passo a passo em DEPLOY.md): conta Google Cloud com faturamento, domínio, credenciais
+  de produção do Sankhya no Secret Manager, e o administrador do Workspace autorizar o login.
 
 ## Para retomar
-1. Revisar o PR da Fase 5. Se estiver de acordo, juntar na main.
-2. Começar a Fase 6.
+1. Revisar o PR da Fase 6. Se estiver de acordo, juntar na main.
+2. Testar no sandbox com as credenciais reais (`python manage.py verificar_implantacao --sankhya`).
+3. Criar o ambiente no Google Cloud e fazer a virada (DEPLOY.md, seção 7).

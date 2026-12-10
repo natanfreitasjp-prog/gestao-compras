@@ -106,6 +106,7 @@ class Command(BaseCommand):
         self.fornecedores(rnd, compradores)
         self.complementar(rnd, compradores)
         self.gerencial(compradores)
+        self.integracao()
 
     def acompanhamento(self, rnd, compradores):
         """Fase 2: criticidade, alguns follow-ups e tarefas de EXEMPLO, e os avisos."""
@@ -187,6 +188,34 @@ class Command(BaseCommand):
                 servicos.MetaCaptacao.objects.get_or_create(usuario=c, mes=hoje.replace(day=1), categoria=None,
                                                             defaults={"quantidade": 2})
         self.stdout.write(self.style.SUCCESS("Vendor List e captação de EXEMPLO prontas."))
+
+    def integracao(self):
+        """Fase 6: liberações e parcelas de EXEMPLO (as parcelas só aparecem com SANKHYA_LER_FINANCEIRO=true)."""
+        from pedidos.models import LiberacaoSankhya, ParcelaFinanceira
+
+        if LiberacaoSankhya.objects.filter(codigo_sankhya__startswith="EX-").exists():
+            return
+        agora, hoje = timezone.now(), timezone.localdate()
+        with contexto.contexto_sistema("EXEMPLO"):
+            for i, p in enumerate(PedidoCompra.objects.filter(exemplo=True).order_by("numero")[:12]):
+                pendente = p.status_aprovacao == StatusAprovacao.AGUARDANDO
+                LiberacaoSankhya.objects.create(
+                    codigo_sankhya=f"EX-LIB-{p.numero}", pedido=p, nuchave=90000 + i, evento="18", sequencia=1,
+                    solicitada_em=agora - timedelta(days=3 + i % 4),
+                    liberada_em=None if pendente else agora - timedelta(days=1 + i % 3),
+                    liberador_codigo="12", liberador_nome="EXEMPLO Diretor de Obras", valor=p.valor_total,
+                    observacao="EXEMPLO: liberação por alçada de valor",
+                )
+                for n in (1, 2):
+                    venc = hoje + timedelta(days=(n * 30) - 40 + i)
+                    ParcelaFinanceira.objects.create(
+                        codigo_sankhya=f"EX-FIN-{p.numero}-{n}", pedido=p, desdobramento=str(n), vencimento=venc,
+                        valor=(p.valor_total / 2).quantize(Decimal("0.01")), provisao=True,
+                        data_baixa=venc if venc < hoje - timedelta(days=5) else None,
+                        valor_baixa=(p.valor_total / 2).quantize(Decimal("0.01")) if venc < hoje - timedelta(days=5) else 0,
+                        historico="EXEMPLO",
+                    )
+        self.stdout.write(self.style.SUCCESS("Liberações e parcelas de EXEMPLO criadas."))
 
     def gerencial(self, compradores):
         """Fase 5: metas do mês de EXEMPLO (individuais e uma coletiva)."""

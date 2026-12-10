@@ -49,6 +49,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -99,6 +100,28 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Front-end compilado (npm run build). Na imagem de produção ele fica em
+# backend/frontend_dist e é servido pela própria API (WhiteNoise), na mesma origem.
+FRONTEND_DIST = Path(env("FRONTEND_DIST", default=str(BASE_DIR / "frontend_dist")))
+WHITENOISE_ROOT = FRONTEND_DIST if FRONTEND_DIST.exists() else None
+WHITENOISE_INDEX_FILE = True
+
+# Arquivos enviados (documentos de fornecedores): disco local em desenvolvimento;
+# em produção, um bucket do Google Cloud Storage privado (GS_BUCKET_NAME).
+GS_BUCKET_NAME = env("GS_BUCKET_NAME", default="")
+STORAGES = {
+    "default": (
+        {"BACKEND": "storages.backends.gcloud.GoogleCloudStorage",
+         "OPTIONS": {"bucket_name": GS_BUCKET_NAME, "default_acl": None, "querystring_auth": True,
+                     "file_overwrite": False}}
+        if GS_BUCKET_NAME else {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+    ),
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        if not DEBUG else "django.contrib.staticfiles.storage.StaticFilesStorage"
+    },
+}
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- API ---
@@ -124,6 +147,18 @@ SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 
+if not DEBUG:
+    # Atrás do balanceador do Cloud Run o HTTPS termina no proxy.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
+    SECURE_REDIRECT_EXEMPT = [r"^api/saude/$"]
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=60 * 60 * 24 * 30)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    # HSTS só para o domínio do sistema: outros subdomínios da empresa podem não ter HTTPS.
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
 # --- Login com Google ---
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
 # Somente e-mails destes domínios do Google Workspace podem entrar.
@@ -142,6 +177,10 @@ SANKHYA_ENV = env("SANKHYA_ENV")  # "sandbox" ou "producao"
 SANKHYA_CLIENT_ID = env("SANKHYA_CLIENT_ID", default="")
 SANKHYA_CLIENT_SECRET = env("SANKHYA_CLIENT_SECRET", default="")
 SANKHYA_X_TOKEN = env("SANKHYA_X_TOKEN", default="")
+# Leitura do financeiro (TGFFIN) só quando o usuário de integração tiver acesso liberado.
+SANKHYA_LER_FINANCEIRO = env.bool("SANKHYA_LER_FINANCEIRO", default=False)
+# Quantos dias para trás a conciliação noturna compara (pela data de negociação).
+SANKHYA_CONCILIACAO_DIAS = env.int("SANKHYA_CONCILIACAO_DIAS", default=90)
 
 LOGGING = {
     "version": 1,

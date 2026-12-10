@@ -1,5 +1,8 @@
+from decimal import Decimal
+
 from django.db import transaction
 from django.db.models import Count, Q, Sum
+from django.utils import timezone
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -10,7 +13,7 @@ from contas.models import Usuario
 from core import contexto
 
 from . import filtros
-from .models import PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega, StatusNF
+from .models import NotaFiscalEntrada, PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega, StatusNF
 
 
 class ItemSerializer(serializers.ModelSerializer):
@@ -79,6 +82,7 @@ class PedidoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         "followups": "followup.ver", "registrar_followup": "followup.criar",
         "recebimentos": "pedidos.ver", "registrar_recebimento": "entregas.editar",
         "conferencia": "pedidos.ver", "criticidade_manual": "followup.configurar",
+        "sankhya": "pedidos.ver", "reimportar": "sankhya.sincronizar",
     }
 
     def get_queryset(self):
@@ -208,6 +212,51 @@ class PedidoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
             "itens": linhas,
             "divergencias": DivergenciaSerializer(pedido.divergencias.select_related("item", "nota"), many=True).data,
         })
+
+    @action(detail=True, methods=["get"])
+    def sankhya(self, request, pk=None):
+        """Liberações (TSILIB) e financeiro (TGFFIN) do pedido e das notas ligadas a ele, como estão no Sankhya."""
+        from django.conf import settings
+
+        from pedidos.models import ParcelaFinanceira
+
+        pedido = self.get_object()
+        hoje = timezone.localdate()
+        libs = [{
+            "id": str(l.pk), "evento": l.evento, "sequencia": l.sequencia, "solicitada_em": l.solicitada_em,
+            "liberada_em": l.liberada_em, "situacao": l.situacao,
+            "liberador": l.liberador_nome or (f"Usuário {l.liberador_codigo}" if l.liberador_codigo else ""),
+            "valor": l.valor, "observacao": l.observacao,
+            "dias_esperando": (hoje - timezone.localtime(l.solicitada_em).date()).days
+            if l.solicitada_em and l.situacao == "PENDENTE" else None,
+        } for l in pedido.liberacoes.all()]
+        notas = NotaFiscalEntrada.objects.filter(itens__pedido=pedido).distinct()
+        parcelas = ParcelaFinanceira.objects.filter(Q(pedido=pedido) | Q(nota__in=notas)).select_related("nota")
+        lista = [{
+            "id": str(f.pk), "origem": f"NF {f.nota.numero}" if f.nota_id else "Pedido", "desdobramento": f.desdobramento,
+            "vencimento": f.vencimento, "valor": f.valor, "data_baixa": f.data_baixa, "valor_baixa": f.valor_baixa,
+            "provisao": f.provisao, "situacao": f.situacao(hoje), "historico": f.historico,
+        } for f in parcelas]
+        def soma(sit):
+            return sum((f.valor for f in parcelas if f.situacao(hoje) == sit), Decimal("0"))
+        return Response({
+            "liberacoes": libs,
+            "financeiro_ligado": settings.SANKHYA_LER_FINANCEIRO,
+            "parcelas": lista,
+            "resumo_financeiro": {"pago": soma("PAGA"), "a_vencer": soma("A_VENCER"), "vencido": soma("VENCIDA")},
+        })
+
+    @action(detail=True, methods=["post"])
+    def reimportar(self, request, pk=None):
+        """Busca de novo no Sankhya este pedido, as notas ligadas e o financeiro (somente leitura)."""
+        from sankhya import importacao
+        from sankhya.api import SyncExecucaoSerializer
+
+        pedido = self.get_object()
+        if not (pedido.codigo_sankhya or "").isdigit():
+            return Response({"detail": "Este pedido não veio do Sankhya."}, status=400)
+        ex = importacao.importar_pedido(int(pedido.codigo_sankhya), usuario=request.user)
+        return Response(SyncExecucaoSerializer(ex).data)
 
     @action(detail=True, methods=["post"], url_path="criticidade")
     def criticidade_manual(self, request, pk=None):

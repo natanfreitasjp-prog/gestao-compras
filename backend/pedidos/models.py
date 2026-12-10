@@ -267,3 +267,78 @@ class NotaFiscalItem(ModeloSincronizado):
     class Meta:
         ordering = ["nota", "sequencia"]
         constraints = [models.UniqueConstraint(fields=["nota", "sequencia"], name="nf_item_unico")]
+
+
+class LiberacaoSankhya(ModeloSincronizado):
+    """Liberação (aprovação) do Sankhya (TSILIB) de um pedido ou requisição.
+    `codigo_sankhya` = TABELA-NUCHAVE-EVENTO-SEQUENCIA. Somente leitura."""
+
+    modulo_auditoria = "pedidos"
+    campos_erp = (
+        "pedido", "requisicao", "nuchave", "evento", "sequencia", "solicitada_em", "liberada_em", "reprovada",
+        "solicitante_codigo", "liberador_codigo", "liberador_nome", "valor", "observacao",
+    )
+    campos_nao_auditados = ModeloSincronizado.campos_nao_auditados + ("sincronizado_em",)
+
+    pedido = models.ForeignKey(PedidoCompra, null=True, blank=True, on_delete=models.PROTECT, related_name="liberacoes")
+    requisicao = models.ForeignKey("requisicoes.Requisicao", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="liberacoes")
+    nuchave = models.PositiveBigIntegerField(db_index=True)
+    evento = models.CharField(max_length=10, blank=True)
+    sequencia = models.PositiveIntegerField(default=0)
+    solicitada_em = models.DateTimeField(null=True, blank=True)
+    liberada_em = models.DateTimeField(null=True, blank=True)
+    reprovada = models.BooleanField(default=False)
+    solicitante_codigo = models.CharField(max_length=20, blank=True)
+    liberador_codigo = models.CharField(max_length=20, blank=True)
+    liberador_nome = models.CharField(max_length=120, blank=True)
+    valor = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0"))
+    observacao = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["nuchave", "sequencia"]
+        verbose_name = "liberação do Sankhya"
+        verbose_name_plural = "liberações do Sankhya"
+
+    @property
+    def situacao(self):
+        if self.reprovada:
+            return "REPROVADA"
+        return "LIBERADA" if self.liberada_em else "PENDENTE"
+
+
+class ParcelaFinanceira(ModeloSincronizado):
+    """Parcela do financeiro (TGFFIN) gerada pelo pedido ou pela nota de entrada.
+    `codigo_sankhya` = NUFIN. Somente leitura; só é importada se a leitura do
+    financeiro estiver liberada (SANKHYA_LER_FINANCEIRO)."""
+
+    modulo_auditoria = "pedidos"
+    campos_erp = (
+        "pedido", "nota", "nunota", "desdobramento", "data_negociacao", "vencimento", "valor", "data_baixa",
+        "valor_baixa", "provisao", "historico",
+    )
+    campos_nao_auditados = ModeloSincronizado.campos_nao_auditados + ("sincronizado_em",)
+
+    pedido = models.ForeignKey(PedidoCompra, null=True, blank=True, on_delete=models.PROTECT, related_name="parcelas")
+    nota = models.ForeignKey(NotaFiscalEntrada, null=True, blank=True, on_delete=models.PROTECT, related_name="parcelas")
+    nunota = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
+    desdobramento = models.CharField(max_length=10, blank=True)
+    data_negociacao = models.DateField(null=True, blank=True)
+    vencimento = models.DateField(null=True, blank=True)
+    valor = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0"))
+    data_baixa = models.DateField(null=True, blank=True)
+    valor_baixa = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0"))
+    provisao = models.BooleanField(default=False, help_text="Provisão (previsão) gerada pelo pedido, ainda sem NF.")
+    historico = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["vencimento", "desdobramento"]
+        verbose_name = "parcela financeira"
+        verbose_name_plural = "parcelas financeiras"
+
+    def situacao(self, hoje=None):
+        if self.data_baixa:
+            return "PAGA"
+        if self.vencimento and self.vencimento < (hoje or timezone.localdate()):
+            return "VENCIDA"
+        return "A_VENCER"

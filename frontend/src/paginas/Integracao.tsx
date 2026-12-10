@@ -3,6 +3,7 @@ import { api, enviar } from '../api'
 import { useAuth } from '../auth'
 import { Botao, Cartao, classeInput, dataHora, Selo, Titulo } from '../componentes/ui'
 import type { ExecucaoSync, Top } from '../tipos'
+import Monitoramento from '../componentes/Monitoramento'
 import { useState } from 'react'
 
 interface Status {
@@ -12,6 +13,12 @@ interface Status {
 }
 
 const COR = { SUCESSO: 'verde', SUCESSO_COM_ERROS: 'laranja', FALHA: 'vermelho', EM_ANDAMENTO: 'azul' } as const
+const ROTINAS: Record<string, string> = {
+  conexao: 'Teste de conexão', empresas: 'Empresas', projetos: 'Projetos e obras', centros_custo: 'Centros de custo',
+  condicoes_pagamento: 'Condições de pagamento', fornecedores: 'Fornecedores', produtos: 'Produtos', pedidos: 'Pedidos',
+  notas_entrada: 'Notas de entrada', requisicoes: 'Requisições', financeiro: 'Financeiro', pedido_unico: 'Um pedido',
+  conciliacao: 'Conciliação',
+}
 const ROTULO = { SUCESSO: 'Sucesso', SUCESSO_COM_ERROS: 'Com erros', FALHA: 'Falha', EM_ANDAMENTO: 'Em andamento' } as const
 
 export default function Integracao() {
@@ -67,8 +74,12 @@ export default function Integracao() {
             </div>
           )}
           {sincronizar.isSuccess && <p className="mt-2 text-xs text-green-700">Sincronização iniciada. O histórico abaixo se atualiza sozinho.</p>}
-          <p className="mt-3 text-xs text-slate-500">Automático: cadastros a cada hora; pedidos, notas de entrada e requisições a cada 15 min (6h às 21h, seg a sáb).</p>
+          <p className="mt-3 text-xs text-slate-500">Automático: cadastros a cada hora; pedidos, notas de entrada e requisições a cada 15 min e financeiro a cada hora (6h às 21h, seg a sáb); conciliação toda noite às 2h30.</p>
         </Cartao>
+      </div>
+
+      <div className="mt-4">
+        <Monitoramento />
       </div>
 
       <div className="mt-4">
@@ -93,7 +104,7 @@ export default function Integracao() {
                 {s?.execucoes.map((e) => (
                   <tr key={e.id}>
                     <td className="py-2 pr-4 whitespace-nowrap">{dataHora(e.iniciado_em)}</td>
-                    <td className="py-2 pr-4">{e.entidade}</td>
+                    <td className="py-2 pr-4">{ROTINAS[e.entidade] ?? e.entidade}</td>
                     <td className="py-2 pr-4">{e.gatilho === 'MANUAL' ? `Manual (${e.disparado_por_nome ?? '—'})` : 'Agendado'}</td>
                     <td className="py-2 pr-4"><Selo cor={COR[e.situacao]}>{ROTULO[e.situacao]}</Selo></td>
                     <td className="py-2 pr-4">{e.lidos} / {e.novos} / {e.alterados} / {e.erros}</td>

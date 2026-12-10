@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.http import JsonResponse
-from django.urls import include, path
+from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from acompanhamento import api as acompanhamento
@@ -42,7 +42,28 @@ router.register("feriados", acompanhamento.FeriadoViewSet, basename="feriado")
 
 
 def saude(request):
+    """Verificação de saúde (Cloud Run / balanceador): só confirma que a API responde e o banco está acessível."""
+    from django.db import connection
+
+    try:
+        with connection.cursor() as c:
+            c.execute("SELECT 1")
+    except Exception:  # noqa: BLE001
+        return JsonResponse({"status": "erro", "banco": False}, status=503)
     return JsonResponse({"status": "ok"})
+
+
+def spa(request):
+    """Rotas do front-end (/pedidos/123 etc.) devolvem o index.html do build, quando ele existe."""
+    from django.conf import settings
+    from django.http import FileResponse, Http404
+
+    index = settings.FRONTEND_DIST / "index.html"
+    if not index.exists():
+        raise Http404("Front-end não compilado (rode npm run build ou use a imagem de produção).")
+    resp = FileResponse(index.open("rb"), content_type="text/html; charset=utf-8")
+    resp["Cache-Control"] = "no-cache"
+    return resp
 
 
 urlpatterns = [
@@ -58,6 +79,9 @@ urlpatterns = [
     path("api/auditoria/", AuditoriaLista.as_view()),
     path("api/sankhya/status/", sankhya.status_integracao),
     path("api/sankhya/testar-conexao/", sankhya.testar_conexao),
+    path("api/sankhya/monitoramento/", sankhya.painel_monitoramento),
+    path("api/sankhya/conciliacoes/<uuid:pk>/", sankhya.conciliacao_detalhe),
+    path("api/sankhya/conciliar/", sankhya.conciliar_agora),
     path("api/sankhya/sincronizar/", sankhya.sincronizar),
     path("api/sankhya/erros/", sankhya.erros),
     path("api/dashboard/pedidos/", pedidos.dashboard_pedidos),
@@ -74,4 +98,6 @@ urlpatterns = [
     path("api/relatorios/", relatorios.lista),
     path("api/relatorios/<slug:chave>/", relatorios.gerar),
     path("api/", include(router.urls)),
+    # Por último: qualquer outra rota que não seja da API vai para o front-end.
+    re_path(r"^(?!api/|admin/|static/).*$", spa),
 ]

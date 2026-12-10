@@ -74,8 +74,25 @@ ITEM_PEDIDO = Entidade(
 )
 
 LIBERACAO = Entidade(
-    nome="LiberacaoLimite", tabela="TSILIB", chave=("NUCHAVE", "SEQUENCIA"),
-    campos=("NUCHAVE", "TABELA", "SEQUENCIA", "DHSOLICIT", "DHLIB", "REPROVADO"),
+    nome="LiberacaoLimite", tabela="TSILIB", chave=("TABELA", "NUCHAVE", "EVENTO", "SEQUENCIA"),
+    campos=(
+        "NUCHAVE", "TABELA", "EVENTO", "SEQUENCIA", "CODUSUSOLICIT", "DHSOLICIT", "CODUSULIB", "DHLIB",
+        "VLRATUAL", "OBSLIB", "REPROVADO",
+    ),
+)
+
+# Usuários do Sankhya, só para mostrar o nome de quem libera (TSIUSU).
+USUARIO_SANKHYA = Entidade(nome="Usuario", tabela="TSIUSU", chave=("CODUSU",), campos=("CODUSU", "NOMEUSU"))
+
+# Financeiro do pedido e das notas (TGFFIN). RECDESP = -1 é despesa (a pagar).
+FINANCEIRO = Entidade(
+    nome="Financeiro", tabela="TGFFIN", chave=("NUFIN",),
+    campos=(
+        "NUFIN", "NUNOTA", "DESDOBRAMENTO", "DTNEG", "DTVENC", "VLRDESDOB", "DHBAIXA", "VLRBAIXA", "RECDESP",
+        "PROVISAO", "HISTORICO", "DTALTER",
+    ),
+    campo_alteracao="DTALTER",
+    filtro_fixo="this.RECDESP = -1",
 )
 
 # Itens da nota de entrada usam a mesma entidade ItemNota (TGFITE).

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, enviar, type Paginado } from '../api'
 import { useAuth } from '../auth'
 import { Conferencia, Criticidade, DirecionarTarefa, Followups, ItensComRecebimento } from '../componentes/PedidoAcompanhamento'
+import PedidoSankhya from '../componentes/PedidoSankhya'
 import { Botao, Campo, Cartao, classeInput, dataHora, Selo, Titulo } from '../componentes/ui'
 import { FLUXOS } from '../fluxos'
 import { APROVACAO, data, ENTREGA, moeda, NF, SeloCriticidade, SeloPrazo, SeloStatus } from '../status'
@@ -25,7 +26,7 @@ export default function PedidoDetalhe() {
   const { id } = useParams()
   const { usuario, tem } = useAuth()
   const qc = useQueryClient()
-  const [aba, setAba] = useState<'itens' | 'conferencia' | 'historico'>('itens')
+  const [aba, setAba] = useState<'itens' | 'conferencia' | 'sankhya' | 'historico'>('itens')
   const { data: p, isLoading } = useQuery({ queryKey: ['pedido', id], queryFn: () => api<Pedido>(`/pedidos/${id}/`) })
 
   if (isLoading || !p) return <p className="text-sm text-slate-500">Carregando…</p>
@@ -80,15 +81,16 @@ export default function PedidoDetalhe() {
 
           <div className="mt-4 rounded-lg border border-slate-200 bg-white shadow-sm">
             <div className="flex gap-4 border-b border-slate-100 px-4">
-              {(['itens', 'conferencia', 'historico'] as const).map((a) => (
+              {(['itens', 'conferencia', 'sankhya', 'historico'] as const).map((a) => (
                 <button key={a} onClick={() => setAba(a)} className={`py-3 text-sm ${aba === a ? 'border-b-2 border-marca font-medium text-marca' : 'text-slate-500'}`}>
-                  {a === 'itens' ? `Itens (${p.itens.length})` : a === 'conferencia' ? 'Conferência pedido × NF' : 'Histórico'}
+                  {a === 'itens' ? `Itens (${p.itens.length})` : a === 'conferencia' ? 'Conferência pedido × NF' : a === 'sankhya' ? 'Aprovação e financeiro' : 'Histórico'}
                 </button>
               ))}
             </div>
             <div className="p-4">
               {aba === 'itens' && <ItensComRecebimento p={p} podeReceber={tem('entregas.editar')} />}
               {aba === 'conferencia' && <Conferencia p={p} podeJustificar={podeEditar} />}
+              {aba === 'sankhya' && <PedidoSankhya pedidoId={p.id} podeReimportar={tem('sankhya.sincronizar') && !!p.codigo_sankhya && !p.exemplo} />}
               {aba === 'historico' && <Historico id={p.id} />}
             </div>
           </div>
