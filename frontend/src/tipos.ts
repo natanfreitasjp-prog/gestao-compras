@@ -306,3 +306,106 @@ export interface IndicadoresComprador {
   avisos_escalados: number
   mudancas_de_previsao: number
 }
+
+export interface Categoria {
+  id: number
+  nome: string
+  descricao: string
+  ativo: boolean
+}
+
+export interface TipoDocumento {
+  id: string
+  nome: string
+  descricao: string
+  obrigatorio: boolean
+  exige_validade: boolean
+  dias_aviso: number
+  categorias: number[]
+  ordem: number
+  ativo: boolean
+}
+
+export interface DocumentoFornecedor {
+  id: string
+  fornecedor: string
+  fornecedor_nome: string
+  tipo: string
+  tipo_nome: string
+  nome_arquivo: string
+  numero: string
+  emissao: string | null
+  validade: string | null
+  status: 'RECEBIDO' | 'APROVADO' | 'REPROVADO'
+  situacao: string
+  vigente: boolean
+  criado_em: string
+  enviado_por: string | null
+  analisado_por_nome: string | null
+  analisado_em: string | null
+  motivo_reprovacao: string
+}
+
+export interface FornecedorLista {
+  id: string
+  codigo_sankhya: string | null
+  razao_social: string
+  nome_fantasia: string
+  cnpj: string
+  cidade: string
+  uf: string
+  ativo: boolean
+  origem: string
+  situacao: string
+  situacao_nome: string
+  responsavel: number | null
+  responsavel_nome: string | null
+  categorias: number[]
+  categorias_nomes: string[]
+  nota_avaliacao: string | null
+  homologacao_validade: string | null
+  pedidos_abertos: number
+  docs_vencidos: boolean
+}
+
+export interface FornecedorDetalhe extends FornecedorLista {
+  inscricao_estadual: string
+  email: string
+  telefone: string
+  contato_nome: string
+  contato_cargo: string
+  contato_telefone: string
+  contato_email: string
+  site: string
+  observacoes_compras: string
+  homologado_em: string | null
+  restricao: string
+  sincronizado_em: string | null
+  checklist: { tipo: TipoDocumento; situacao: string; documento: DocumentoFornecedor | null }[]
+  progresso: { exigidos: number; aprovados: number; pct: number; pendentes: string[] }
+  pedidos: { total: number; abertos: number; entregues: number; no_prazo_pct: number | null }
+}
+
+export interface Oportunidade {
+  id: string
+  nome: string
+  cnpj: string
+  categoria: number | null
+  categoria_nome: string | null
+  contato_nome: string
+  telefone: string
+  email: string
+  cidade: string
+  uf: string
+  origem: string
+  etapa: string
+  etapa_nome: string
+  responsavel: number
+  responsavel_nome: string
+  observacoes: string
+  fornecedor: string | null
+  fornecedor_situacao: string | null
+  cadastrado_em: string | null
+  motivo_descarte: string
+  criado_em: string
+}

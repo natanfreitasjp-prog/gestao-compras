@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "pedidos",
     "acompanhamento",
     "tarefas",
+    "fornecedores",
 ]
 
 MIDDLEWARE = [

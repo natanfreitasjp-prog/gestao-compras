@@ -6,7 +6,11 @@ import EmConstrucao from './paginas/EmConstrucao'
 import Inicio from './paginas/Inicio'
 import Integracao from './paginas/Integracao'
 import Dashboard from './paginas/Dashboard'
+import Captacao from './paginas/Captacao'
 import Desempenho from './paginas/Desempenho'
+import FornecedorDetalhe from './paginas/FornecedorDetalhe'
+import Fornecedores from './paginas/Fornecedores'
+import Homologacao from './paginas/Homologacao'
 import Login from './paginas/Login'
 import MinhaFila from './paginas/MinhaFila'
 import Regras from './paginas/Regras'
@@ -32,6 +36,10 @@ export default function App() {
         {tem('followup.configurar') && <Route path="followup/regras" element={<Regras />} />}
         {tem('tarefas.ver') && <Route path="tarefas" element={<Tarefas />} />}
         {tem('indicadores.ver') && <Route path="indicadores" element={<Desempenho />} />}
+        {tem('fornecedores.ver') && <Route path="fornecedores" element={<Fornecedores />} />}
+        {tem('fornecedores.ver') && <Route path="fornecedores/:id" element={<FornecedorDetalhe />} />}
+        {tem('fornecedores.ver') && <Route path="homologacao" element={<Homologacao />} />}
+        {tem('captacao.ver') && <Route path="captacao" element={<Captacao />} />}
         {tem('sankhya.ver') && <Route path="integracao" element={<Integracao />} />}
         {tem('admin.ver') && <Route path="admin/usuarios" element={<Usuarios />} />}
         {MODULOS.filter((m) => !m.pronto && m.caminho !== '/' && tem(m.permissao)).map((m) => (

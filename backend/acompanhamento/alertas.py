@@ -41,6 +41,7 @@ class Condicao:
     critico: bool = False
     pedido_id: int | None = None
     tarefa_id: int | None = None
+    fornecedor_id: int | None = None
     extras: dict = field(default_factory=dict)
 
 
@@ -117,6 +118,40 @@ def condicoes_tarefa(t, hoje: date) -> list[Condicao]:
     return []
 
 
+def condicoes_documento(doc, hoje: date) -> list[Condicao]:
+    """Documento aprovado e vigente perto do vencimento ou vencido."""
+    if not doc.vigente or doc.status != "APROVADO" or not doc.validade:
+        return []
+    f = doc.fornecedor
+    if doc.validade < hoje:
+        tipo, cor, titulo = T.DOCUMENTO_VENCIDO, C.VERMELHO, f"{doc.tipo} vencido: {f}"
+    elif (doc.validade - hoje).days <= doc.tipo.dias_aviso:
+        tipo, cor, titulo = T.DOCUMENTO_VENCENDO, C.AMARELO, f"{doc.tipo} vence em {_fmt(doc.validade)}: {f}"
+    else:
+        return []
+    return [Condicao(
+        tipo, f"{tipo}:{doc.pk}", titulo, cor, f.responsavel_id, fornecedor_id=f.pk,
+        critico=tipo == T.DOCUMENTO_VENCIDO and doc.tipo.obrigatorio,
+        mensagem=f"Validade {_fmt(doc.validade)}. Peça o documento atualizado ao fornecedor.",
+    )]
+
+
+def documentos_para_avisar():
+    from fornecedores.models import DocumentoFornecedor
+
+    return DocumentoFornecedor.objects.select_related("fornecedor", "tipo").filter(
+        vigente=True, status="APROVADO", validade__isnull=False, fornecedor__ativo=True,
+    ).exclude(fornecedor__situacao__in=["REPROVADO", "BLOQUEADO"])
+
+
+def resolver_alertas_do_fornecedor(fornecedor, hoje: date | None = None):
+    hoje = hoje or timezone.localdate()
+    conds = []
+    for d in documentos_para_avisar().filter(fornecedor=fornecedor):
+        conds += condicoes_documento(d, hoje)
+    return _aplicar(conds, Q(fornecedor=fornecedor, tipo__in=[T.DOCUMENTO_VENCENDO, T.DOCUMENTO_VENCIDO]))
+
+
 # ---------------- notificações ----------------
 def notificar(usuario_id, titulo, texto="", link="", cor="", imediata=False, alerta=None):
     if not usuario_id:
@@ -158,6 +193,7 @@ def _aplicar(condicoes: list[Condicao], escopo: Q) -> dict:
             a = Alerta.objects.create(
                 tipo=c.tipo, chave=c.chave, titulo=c.titulo, mensagem=c.mensagem, cor=c.cor, critico=c.critico,
                 responsavel_id=c.responsavel_id, pedido_id=c.pedido_id, tarefa_id=c.tarefa_id,
+                fornecedor_id=c.fornecedor_id,
             )
             AlertaEvento.objects.create(alerta=a, tipo=AlertaEvento.Tipo.DISPARO, texto=c.mensagem)
             if c.responsavel_id:
@@ -210,6 +246,8 @@ def gerar_alertas(hoje: date | None = None) -> dict:
         conds += condicoes_divergencia(d)
     for t in Tarefa.objects.filter(status__in=Tarefa.ABERTAS):
         conds += condicoes_tarefa(t, hoje)
+    for d in documentos_para_avisar():
+        conds += condicoes_documento(d, hoje)
     r = _aplicar(conds, Q())
     r.update(lembrar_e_escalonar(cfg, hoje))
     return r

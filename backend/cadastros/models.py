@@ -6,6 +6,7 @@ sincronização. Campos internos (ex.: `essencial_obra` do produto) são
 editáveis pelo sistema e nunca são sobrescritos pela importação.
 """
 
+from django.conf import settings
 from django.db import models
 
 from core.models import ModeloAuditado, ModeloSincronizado
@@ -146,9 +147,37 @@ class ProdutoServico(ModeloSincronizado):
         return f"{self.codigo_sankhya or '-'} {self.descricao}"
 
 
+class CategoriaFornecimento(models.Model):
+    """O que o fornecedor fornece (ex.: cimento e agregados, EPI, locação de
+    equipamentos). Define quais documentos são exigidos na homologação."""
+
+    nome = models.CharField(max_length=100, unique=True)
+    descricao = models.CharField(max_length=250, blank=True)
+    ativo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "categoria de fornecimento"
+        verbose_name_plural = "categorias de fornecimento"
+
+    def __str__(self):
+        return self.nome
+
+
+class SituacaoFornecedor(models.TextChoices):
+    EM_CADASTRO = "EM_CADASTRO", "Em cadastro"
+    EM_ANALISE = "EM_ANALISE", "Em análise"
+    HOMOLOGADO = "HOMOLOGADO", "Homologado"
+    HOMOLOGADO_RESTRICAO = "HOMOLOGADO_RESTRICAO", "Homologado com restrição"
+    REPROVADO = "REPROVADO", "Reprovado"
+    BLOQUEADO = "BLOQUEADO", "Bloqueado"
+
+
 class Fornecedor(ModeloSincronizado):
-    """Parceiros marcados como fornecedor no Sankhya (TGFPAR). A Vendor List
-    completa (homologação, documentos) é construída na Fase 3."""
+    """Fornecedor da Vendor List. Os dados cadastrais vêm do Sankhya (TGFPAR,
+    FORNECEDOR='S'); fornecedores captados que ainda não estão no Sankhya entram
+    como origem MANUAL. Homologação, categorias, contato e responsável são
+    dados internos deste sistema."""
 
     modulo_auditoria = "fornecedores"
     campos_erp = (
@@ -166,9 +195,32 @@ class Fornecedor(ModeloSincronizado):
     uf = models.CharField(max_length=2, blank=True)
     ativo = models.BooleanField(default=True)
 
+    # --- dados internos (Vendor List / homologação) ---
+    situacao = models.CharField(max_length=22, choices=SituacaoFornecedor.choices,
+                                default=SituacaoFornecedor.EM_CADASTRO, db_index=True)
+    categorias = models.ManyToManyField(CategoriaFornecimento, blank=True, related_name="fornecedores")
+    responsavel = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="fornecedores_responsavel",
+                                    help_text="Comprador que cuida do cadastro e dos documentos.")
+    contato_nome = models.CharField(max_length=120, blank=True)
+    contato_cargo = models.CharField(max_length=80, blank=True)
+    contato_telefone = models.CharField(max_length=40, blank=True)
+    contato_email = models.CharField(max_length=200, blank=True)
+    site = models.CharField(max_length=200, blank=True)
+    observacoes_compras = models.TextField(blank=True)
+    homologado_em = models.DateField(null=True, blank=True)
+    homologacao_validade = models.DateField("homologação válida até", null=True, blank=True)
+    restricao = models.TextField(blank=True, help_text="Restrição da homologação, quando houver.")
+    nota_avaliacao = models.DecimalField(max_digits=3, decimal_places=2, null=True, blank=True,
+                                         help_text="Média das avaliações (1 a 5).")
+
     class Meta:
         ordering = ["razao_social"]
         verbose_name_plural = "fornecedores"
+
+    @property
+    def homologado(self):
+        return self.situacao in (SituacaoFornecedor.HOMOLOGADO, SituacaoFornecedor.HOMOLOGADO_RESTRICAO)
 
     def __str__(self):
         return self.nome_fantasia or self.razao_social

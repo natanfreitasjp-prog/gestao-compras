@@ -9,3 +9,4 @@ psycopg==3.3.10
 psycopg-binary==3.3.10
 redis==8.2.0
 requests==2.34.2
+python-dateutil==2.9.0.post0
