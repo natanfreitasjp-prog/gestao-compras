@@ -33,6 +33,13 @@ class StatusEntrega(models.TextChoices):
     ENTREGUE = "ENTREGUE", "Entregue"
 
 
+class Criticidade(models.TextChoices):
+    CRITICA = "CRITICA", "Crítica"
+    ALTA = "ALTA", "Alta"
+    MEDIA = "MEDIA", "Média"
+    BAIXA = "BAIXA", "Baixa"
+
+
 class StatusNF(models.TextChoices):
     NAO_LANCADA = "NAO_LANCADA", "NF não lançada"
     LANCADA = "LANCADA", "NF lançada"
@@ -91,6 +98,12 @@ class PedidoCompra(ModeloSincronizado):
     previsao_interna = models.DateField("previsão de entrega (follow-up)", null=True, blank=True)
     observacoes_internas = models.TextField(blank=True)
     exemplo = models.BooleanField(default=False, help_text="Dado demonstrativo (EXEMPLO), não real.")
+    criticidade = models.CharField(max_length=10, choices=Criticidade.choices, blank=True, db_index=True,
+                                   help_text="Calculada automaticamente (prazo, status, impacto, urgência).")
+    criticidade_manual = models.CharField(max_length=10, choices=Criticidade.choices, blank=True,
+                                          help_text="Definida pelo coordenador; prevalece sobre a calculada.")
+    proximo_followup = models.DateField("próximo acompanhamento", null=True, blank=True, db_index=True)
+    ultimo_followup_em = models.DateTimeField(null=True, blank=True)
     fluxo = models.CharField(
         max_length=25, blank=True, db_index=True,
         help_text="Fluxo de compra (consumo interno, EPI/ferramentas, ativos, obras, produção), pela TOP "
@@ -104,6 +117,15 @@ class PedidoCompra(ModeloSincronizado):
 
     def __str__(self):
         return f"Pedido {self.numero}"
+
+    @property
+    def criticidade_vigente(self):
+        return self.criticidade_manual or self.criticidade
+
+    @property
+    def encerrado(self):
+        return self.status_entrega == StatusEntrega.ENTREGUE or self.status_aprovacao in (
+            StatusAprovacao.CANCELADO, StatusAprovacao.REPROVADO)
 
     @property
     def previsao_vigente(self):
@@ -139,9 +161,9 @@ class PedidoCompra(ModeloSincronizado):
         itens = [i for i in self.itens.all() if not i.cancelado]
         if not itens:
             return self.status_entrega
-        if all(i.quantidade_entregue >= i.quantidade_pedida for i in itens):
+        if all(i.quantidade_atendida >= i.quantidade_pedida for i in itens):
             return StatusEntrega.ENTREGUE
-        if any(i.quantidade_entregue > 0 for i in itens):
+        if any(i.quantidade_atendida > 0 for i in itens):
             return StatusEntrega.PARCIAL
         return StatusEntrega.NAO_ENTREGUE
 
@@ -167,6 +189,8 @@ class PedidoItem(ModeloSincronizado):
     valor_total = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0"))
     cancelado = models.BooleanField(default=False)
     previsao_interna = models.DateField(null=True, blank=True)
+    # Interno: recebimento físico registrado no sistema (antes da NF ser lançada no ERP).
+    quantidade_recebida_fisica = models.DecimalField(max_digits=16, decimal_places=4, default=Decimal("0"))
 
     class Meta:
         ordering = ["pedido", "sequencia"]
@@ -178,15 +202,68 @@ class PedidoItem(ModeloSincronizado):
         return f"{self.pedido.numero} #{self.sequencia}"
 
     @property
+    def quantidade_atendida(self):
+        """O que já chegou: o maior entre o atendido no ERP (NF lançada) e o
+        recebimento físico registrado no sistema."""
+        return max(self.quantidade_entregue, self.quantidade_recebida_fisica)
+
+    @property
     def saldo(self):
-        return max(self.quantidade_pedida - self.quantidade_entregue, Decimal("0"))
+        return max(self.quantidade_pedida - self.quantidade_atendida, Decimal("0"))
 
     @property
     def status_item(self):
         if self.cancelado:
             return "CANCELADO"
-        if self.quantidade_entregue >= self.quantidade_pedida:
+        if self.quantidade_atendida >= self.quantidade_pedida:
             return StatusEntrega.ENTREGUE
-        if self.quantidade_entregue > 0:
+        if self.quantidade_atendida > 0:
             return StatusEntrega.PARCIAL
         return StatusEntrega.NAO_ENTREGUE
+
+
+class NotaFiscalEntrada(ModeloSincronizado):
+    """Nota de entrada (TOPs 201, 205, 209, 214) importada do Sankhya."""
+
+    modulo_auditoria = "pedidos"
+    campos_erp = ("numero", "top_codigo", "fornecedor", "data_entrada", "valor_total", "confirmada")
+    campos_nao_auditados = ModeloSincronizado.campos_nao_auditados + ("sincronizado_em",)
+
+    numero = models.CharField(max_length=30, db_index=True)
+    top_codigo = models.PositiveIntegerField(null=True, blank=True)
+    fornecedor = models.ForeignKey(Fornecedor, null=True, blank=True, on_delete=models.PROTECT)
+    data_entrada = models.DateField(null=True, blank=True)
+    valor_total = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0"))
+    confirmada = models.BooleanField(default=False, help_text="Nota confirmada (lançada) no Sankhya.")
+
+    class Meta:
+        ordering = ["-data_entrada"]
+        verbose_name = "nota fiscal de entrada"
+        verbose_name_plural = "notas fiscais de entrada"
+
+    def __str__(self):
+        return f"NF {self.numero}"
+
+
+class NotaFiscalItem(ModeloSincronizado):
+    """Item da nota de entrada, ligado ao item do pedido de origem (TGFVAR)."""
+
+    modulo_auditoria = "pedidos"
+    campos_erp = ("nota", "sequencia", "produto", "unidade", "quantidade", "valor_unitario", "pedido_item",
+                  "quantidade_atendida")
+    campos_nao_auditados = ModeloSincronizado.campos_nao_auditados + ("sincronizado_em",)
+
+    nota = models.ForeignKey(NotaFiscalEntrada, on_delete=models.PROTECT, related_name="itens")
+    sequencia = models.PositiveIntegerField()
+    produto = models.ForeignKey(ProdutoServico, null=True, blank=True, on_delete=models.PROTECT)
+    unidade = models.CharField(max_length=10, blank=True)
+    quantidade = models.DecimalField(max_digits=16, decimal_places=4, default=Decimal("0"))
+    valor_unitario = models.DecimalField(max_digits=16, decimal_places=4, default=Decimal("0"))
+    pedido_item = models.ForeignKey(PedidoItem, null=True, blank=True, on_delete=models.PROTECT, related_name="itens_nf")
+    pedido = models.ForeignKey(PedidoCompra, null=True, blank=True, on_delete=models.PROTECT, related_name="itens_nf")
+    quantidade_atendida = models.DecimalField(max_digits=16, decimal_places=4, default=Decimal("0"),
+                                              help_text="Quantidade do pedido atendida por este item (TGFVAR).")
+
+    class Meta:
+        ordering = ["nota", "sequencia"]
+        constraints = [models.UniqueConstraint(fields=["nota", "sequencia"], name="nf_item_unico")]

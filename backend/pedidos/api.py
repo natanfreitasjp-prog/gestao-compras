@@ -15,6 +15,7 @@ from .models import PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega, St
 
 class ItemSerializer(serializers.ModelSerializer):
     saldo = serializers.DecimalField(max_digits=16, decimal_places=4, read_only=True)
+    quantidade_atendida = serializers.DecimalField(max_digits=16, decimal_places=4, read_only=True)
     status_item = serializers.CharField(read_only=True)
     produto_codigo = serializers.CharField(source="produto.codigo_sankhya", default=None, read_only=True)
 
@@ -23,6 +24,7 @@ class ItemSerializer(serializers.ModelSerializer):
         fields = [
             "id", "sequencia", "produto", "produto_codigo", "descricao", "unidade", "quantidade_pedida",
             "quantidade_entregue", "saldo", "valor_unitario", "valor_total", "status_item", "cancelado",
+            "quantidade_recebida_fisica", "quantidade_atendida", "previsao_interna",
         ]
 
 
@@ -34,6 +36,7 @@ class PedidoListaSerializer(serializers.ModelSerializer):
     previsao_vigente = serializers.DateField(read_only=True)
     atrasado = serializers.BooleanField(read_only=True)
     dias_atraso = serializers.IntegerField(read_only=True)
+    criticidade_vigente = serializers.CharField(read_only=True)
 
     class Meta:
         model = PedidoCompra
@@ -42,7 +45,7 @@ class PedidoListaSerializer(serializers.ModelSerializer):
             "fornecedor_cnpj", "projeto", "projeto_nome", "comprador", "comprador_nome", "valor_total",
             "status_aprovacao", "status_entrega", "status_nf", "data_prevista_erp", "previsao_interna",
             "previsao_vigente", "atrasado", "dias_atraso", "origem", "sincronizado_em", "atualizado_em", "exemplo",
-            "fluxo",
+            "fluxo", "criticidade_vigente", "proximo_followup", "ultimo_followup_em",
         ]
 
 
@@ -58,6 +61,7 @@ class PedidoDetalheSerializer(PedidoListaSerializer):
             "itens", "empresa_nome", "centro_custo_nome", "condicao_pagamento_nome", "observacoes_erp",
             "observacoes_internas", "data_aprovacao", "data_entrega_efetiva", "data_lancamento_nf",
             "codigo_comprador_sankhya", "comprador_definido_manualmente", "atualizado_por_nome",
+            "criticidade", "criticidade_manual",
         ]
 
 
@@ -72,6 +76,9 @@ class PedidoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
     permissoes_por_acao = {
         "list": "pedidos.ver", "retrieve": "pedidos.ver",
         "atualizar_interno": "pedidos.editar", "reatribuir": "pedidos.atribuir",
+        "followups": "followup.ver", "registrar_followup": "followup.criar",
+        "recebimentos": "pedidos.ver", "registrar_recebimento": "entregas.editar",
+        "conferencia": "pedidos.ver", "criticidade_manual": "followup.configurar",
     }
 
     def get_queryset(self):
@@ -123,6 +130,93 @@ class PedidoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
             pedido.comprador = novo
             pedido.comprador_definido_manualmente = True
             pedido.save()
+        return Response(PedidoDetalheSerializer(pedido).data)
+
+    # ---------- acompanhamento (Fase 2) ----------
+    def _garantir_responsavel(self, pedido):
+        u = self.request.user
+        if pedido.comprador_id != u.pk and not u.tem_permissao("pedidos.ver_todos"):
+            raise PermissionDenied("Você só pode registrar acompanhamento nos seus pedidos.")
+
+    @action(detail=True, methods=["get"])
+    def followups(self, request, pk=None):
+        from acompanhamento.serializers import FollowupSerializer
+
+        pedido = self.get_object()
+        qs = pedido.followups.select_related("usuario").prefetch_related("itens")
+        return Response(FollowupSerializer(qs, many=True).data)
+
+    @followups.mapping.post
+    def registrar_followup(self, request, pk=None):
+        from acompanhamento import servicos
+        from acompanhamento.serializers import FollowupSerializer, NovoFollowupSerializer
+
+        pedido = self.get_object()
+        self._garantir_responsavel(pedido)
+        s = NovoFollowupSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        f = servicos.registrar_followup(pedido, request.user, **s.validated_data)
+        return Response(FollowupSerializer(f).data, status=201)
+
+    @action(detail=True, methods=["get"])
+    def recebimentos(self, request, pk=None):
+        from acompanhamento.models import RecebimentoFisico
+        from acompanhamento.serializers import RecebimentoSerializer
+
+        pedido = self.get_object()
+        qs = RecebimentoFisico.objects.filter(item__pedido=pedido).select_related("usuario", "item")
+        return Response(RecebimentoSerializer(qs, many=True).data)
+
+    @recebimentos.mapping.post
+    def registrar_recebimento(self, request, pk=None):
+        from acompanhamento import servicos
+        from acompanhamento.serializers import NovoRecebimentoSerializer, RecebimentoSerializer
+
+        pedido = self.get_object()
+        s = NovoRecebimentoSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        v = s.validated_data
+        item = pedido.itens.filter(pk=v["item"]).first()
+        if item is None:
+            raise ValidationError({"item": "Item não pertence a este pedido."})
+        r = servicos.registrar_recebimento(item, request.user, v["quantidade"], v["data_recebimento"],
+                                           v.get("observacao", ""))
+        return Response(RecebimentoSerializer(r).data, status=201)
+
+    @action(detail=True, methods=["get"])
+    def conferencia(self, request, pk=None):
+        """Pedido × recebimento × NF, item a item, com as divergências."""
+        from acompanhamento.serializers import DivergenciaSerializer
+
+        pedido = self.get_object()
+        linhas = []
+        for item in pedido.itens.prefetch_related("itens_nf__nota").select_related("produto"):
+            nfs = [
+                {"nota": n.nota.numero, "top": n.nota.top_codigo, "data": n.nota.data_entrada,
+                 "confirmada": n.nota.confirmada, "quantidade": n.quantidade_atendida or n.quantidade,
+                 "valor_unitario": n.valor_unitario, "unidade": n.unidade}
+                for n in item.itens_nf.all()
+            ]
+            linhas.append({
+                "item": item.pk, "sequencia": item.sequencia, "descricao": item.descricao, "unidade": item.unidade,
+                "pedido": item.quantidade_pedida, "valor_unitario": item.valor_unitario,
+                "recebido_fisico": item.quantidade_recebida_fisica, "atendido_erp": item.quantidade_entregue,
+                "em_nf": sum((n["quantidade"] for n in nfs if n["confirmada"]), 0), "saldo": item.saldo,
+                "status_item": item.status_item, "notas": nfs,
+            })
+        return Response({
+            "itens": linhas,
+            "divergencias": DivergenciaSerializer(pedido.divergencias.select_related("item", "nota"), many=True).data,
+        })
+
+    @action(detail=True, methods=["post"], url_path="criticidade")
+    def criticidade_manual(self, request, pk=None):
+        from acompanhamento import alertas, servicos
+
+        pedido = self.get_object()
+        servicos.definir_criticidade_manual(pedido, request.data.get("nivel", ""), request.data.get("motivo", ""))
+        alertas.resolver_alertas_do_pedido(pedido)
+        pedido.refresh_from_db()
         return Response(PedidoDetalheSerializer(pedido).data)
 
 

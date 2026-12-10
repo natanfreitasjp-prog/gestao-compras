@@ -6,7 +6,11 @@ import EmConstrucao from './paginas/EmConstrucao'
 import Inicio from './paginas/Inicio'
 import Integracao from './paginas/Integracao'
 import Dashboard from './paginas/Dashboard'
+import Desempenho from './paginas/Desempenho'
 import Login from './paginas/Login'
+import MinhaFila from './paginas/MinhaFila'
+import Regras from './paginas/Regras'
+import Tarefas from './paginas/Tarefas'
 import PedidoDetalhe from './paginas/PedidoDetalhe'
 import Pedidos from './paginas/Pedidos'
 import Produtos from './paginas/Produtos'
@@ -24,6 +28,10 @@ export default function App() {
         {tem('pedidos.ver') && <Route path="pedidos" element={<Pedidos />} />}
         {tem('pedidos.ver') && <Route path="pedidos/:id" element={<PedidoDetalhe />} />}
         {tem('pedidos.ver') && <Route path="produtos" element={<Produtos />} />}
+        {tem('followup.ver') && <Route path="followup" element={<MinhaFila />} />}
+        {tem('followup.configurar') && <Route path="followup/regras" element={<Regras />} />}
+        {tem('tarefas.ver') && <Route path="tarefas" element={<Tarefas />} />}
+        {tem('indicadores.ver') && <Route path="indicadores" element={<Desempenho />} />}
         {tem('sankhya.ver') && <Route path="integracao" element={<Integracao />} />}
         {tem('admin.ver') && <Route path="admin/usuarios" element={<Usuarios />} />}
         {MODULOS.filter((m) => !m.pronto && m.caminho !== '/' && tem(m.permissao)).map((m) => (

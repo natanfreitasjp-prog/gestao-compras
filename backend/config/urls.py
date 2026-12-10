@@ -3,11 +3,13 @@ from django.http import JsonResponse
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from acompanhamento import api as acompanhamento
 from contas import views as contas
 from core.api import AuditoriaLista
 from cadastros import api as cadastros
 from pedidos import api as pedidos
 from sankhya import api as sankhya
+from tarefas import api as tarefas
 
 router = DefaultRouter()
 router.register("usuarios", contas.UsuarioViewSet, basename="usuario")
@@ -16,6 +18,12 @@ router.register("pedidos", pedidos.PedidoViewSet, basename="pedido")
 router.register("produtos", cadastros.ProdutoViewSet, basename="produto")
 router.register("fornecedores", cadastros.FornecedorViewSet, basename="fornecedor")
 router.register("tops", sankhya.TopViewSet, basename="top")
+router.register("tarefas", tarefas.TarefaViewSet, basename="tarefa")
+router.register("avisos", acompanhamento.AlertaViewSet, basename="aviso")
+router.register("notificacoes", acompanhamento.NotificacaoViewSet, basename="notificacao")
+router.register("divergencias", acompanhamento.DivergenciaViewSet, basename="divergencia")
+router.register("frequencias-followup", acompanhamento.RegraFrequenciaViewSet, basename="frequencia")
+router.register("feriados", acompanhamento.FeriadoViewSet, basename="feriado")
 
 
 def saude(request):
@@ -37,5 +45,8 @@ urlpatterns = [
     path("api/sankhya/sincronizar/", sankhya.sincronizar),
     path("api/sankhya/erros/", sankhya.erros),
     path("api/dashboard/pedidos/", pedidos.dashboard_pedidos),
+    path("api/minha-fila/", acompanhamento.minha_fila),
+    path("api/acompanhamento/configuracao/", acompanhamento.configuracao),
+    path("api/indicadores/desempenho/", acompanhamento.desempenho),
     path("api/", include(router.urls)),
 ]

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { MODULOS } from '../modulos'
+import Sino from './Sino'
 
 export default function Layout() {
   const { usuario, tem, sair } = useAuth()
@@ -54,6 +55,7 @@ export default function Layout() {
             className="hidden w-96 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm focus:bg-white md:block"
           />
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <Sino />
             <div className="text-right leading-tight">
               <div className="font-medium">{usuario?.nome || usuario?.email}</div>
               <div className="text-xs text-slate-500">{usuario?.perfil_nome}</div>

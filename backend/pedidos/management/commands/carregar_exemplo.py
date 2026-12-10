@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from cadastros.models import CentroCusto, CondicaoPagamento, Empresa, Fornecedor, ProdutoServico, ProjetoObra
 from contas.models import Perfil, Usuario
+from core import contexto
 from pedidos.models import PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega, StatusNF
 
 FORNECEDORES = ["Aço Forte", "Cimentos Brasil", "Elétrica Central", "EPI Seguro", "Locadora Máquinas", "Tintas Cor"]
@@ -101,3 +102,38 @@ class Command(BaseCommand):
             p.save()
             criados += 1
         self.stdout.write(self.style.SUCCESS(f"{criados} pedidos de EXEMPLO criados."))
+        self.acompanhamento(rnd, compradores)
+
+    def acompanhamento(self, rnd, compradores):
+        """Fase 2: criticidade, alguns follow-ups e tarefas de EXEMPLO, e os avisos."""
+        from acompanhamento import alertas, servicos
+        from acompanhamento.models import Followup
+        from tarefas.models import Tarefa
+
+        exemplos = list(PedidoCompra.objects.filter(exemplo=True))
+        for p in exemplos:
+            servicos.atualizar_pedido(p)
+        if not Followup.objects.filter(pedido__exemplo=True).exists():
+            for p in rnd.sample(exemplos, min(10, len(exemplos))):
+                p.refresh_from_db()
+                if p.comprador_id and not p.encerrado:
+                    with contexto.usar(contexto.Contexto(usuario_id=p.comprador_id)):
+                        servicos.registrar_followup(
+                            p, p.comprador, canal=rnd.choice(["TELEFONE", "EMAIL", "WHATSAPP"]),
+                            retorno="EXEMPLO: fornecedor confirmou o andamento do pedido.",
+                            fornecedor_retornou=rnd.random() < 0.8,
+                        )
+        coord = Usuario.objects.filter(perfil__codigo="coordenador", is_active=True).first()
+        if coord and not Tarefa.objects.filter(titulo__startswith="EXEMPLO").exists():
+            with contexto.usar(contexto.Contexto(usuario_id=coord.pk)):
+                for i, c in enumerate(compradores):
+                    p = next((x for x in exemplos if x.comprador_id == c.pk and not x.encerrado), None)
+                    if p is None:
+                        continue
+                    Tarefa.objects.create(
+                        titulo=f"EXEMPLO: confirmar entrega do pedido {p.numero}", responsavel=c, solicitante=coord,
+                        prazo=timezone.localdate() + timedelta(days=i - 1), categoria=Tarefa.Categoria.ACOMPANHAMENTO,
+                        pedido=p, exige_followup=True, prioridade=rnd.choice(["ALTA", "NORMAL"]),
+                    )
+        r = alertas.gerar_alertas()
+        self.stdout.write(self.style.SUCCESS(f"Acompanhamento de EXEMPLO pronto: {r}"))

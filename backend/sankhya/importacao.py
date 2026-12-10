@@ -22,7 +22,9 @@ from cadastros.models import (
 from contas.models import Usuario
 from core import contexto
 from core.models import OrigemDado
-from pedidos.models import PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega
+from pedidos.models import (
+    NotaFiscalEntrada, NotaFiscalItem, PedidoCompra, PedidoItem, StatusAprovacao, StatusEntrega,
+)
 
 from . import mapeamento as m
 from .cliente import ClienteSankhya, ErroSankhya
@@ -256,6 +258,7 @@ class ImportadorPedido(Importador):
             self.importar_itens(lote)
             self.atualizar_aprovacao(lote, {self.codigo(c): c for c in cabecalhos})
         self.atualizar_compradores_e_entrega(nunotas)
+        acompanhar(PedidoCompra.objects.filter(codigo_sankhya__in=[str(n) for n in nunotas]))
         return cabecalhos
 
     def valores(self, r):
@@ -346,6 +349,107 @@ class ImportadorPedido(Importador):
                 p.save()
 
 
+class ImportadorNotaEntrada(Importador):
+    """Notas de entrada (TOPs de nota de entrada) com itens e o vínculo com o
+    pedido de origem (TGFVAR), para a conferência pedido × recebimento × NF."""
+
+    nome, entidade, modelo = "notas_entrada", m.PEDIDO, NotaFiscalEntrada
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.tops = TopSankhya.codigos(TopSankhya.Tipo.NOTA_ENTRADA)
+
+    def criterio(self, desde):
+        expr, params = super().criterio(desde)
+        filtro = f"this.CODTIPOPER IN ({','.join(str(int(t)) for t in self.tops)})"
+        return (f"{filtro} AND {expr}" if expr else filtro), params
+
+    def valores(self, r):
+        return {
+            "numero": texto(r.get("NUMNOTA")) or texto(r.get("NUNOTA")),
+            "top_codigo": int(texto(r.get("CODTIPOPER")) or 0) or None,
+            "fornecedor_id": _id_por_codigo(Fornecedor, r.get("CODPARC")),
+            "data_entrada": data(r.get("DTNEG")),
+            "valor_total": decimal(r.get("VLRNOTA")).quantize(Decimal("0.01")),
+            "confirmada": texto(r.get("STATUSNOTA")).upper() in m.STATUSNOTA_CONFIRMADA,
+        }
+
+    def executar(self, desde):
+        if not self.tops:
+            raise ErroSankhya("Nenhuma TOP de nota de entrada configurada (Integração Sankhya > TOPs).")
+        cabecalhos = self.processar(self.registros(desde))
+        nunotas = [int(self.codigo(c)) for c in cabecalhos]
+        pedidos: set[int] = set()
+        for i in range(0, len(nunotas), LOTE_ITENS):
+            lote = nunotas[i : i + LOTE_ITENS]
+            vinculos = self.ler_vinculos(lote)
+            pedidos |= self.importar_itens(lote, vinculos)
+        acompanhar(PedidoCompra.objects.filter(pk__in=pedidos))
+        return cabecalhos
+
+    def ler_vinculos(self, nunotas) -> dict[str, tuple[str, Decimal]]:
+        """{"NUNOTA-SEQ da nota": ("NUNOTA-SEQ do pedido", quantidade atendida)}"""
+        e = m.VINCULO_PEDIDO_NOTA
+        out = {}
+        try:
+            regs = self.cliente.carregar_todos(
+                e.nome, list(e.campos), criterio=f"this.NUNOTA IN ({','.join(map(str, nunotas))})"
+            )
+        except ErroSankhya as ex:
+            self.erro(f"Não foi possível ler o vínculo pedido × nota (TGFVAR): {ex}")
+            return out
+        for r in regs:
+            chave = f"{texto(r.get('NUNOTA'))}-{texto(r.get('SEQUENCIA'))}"
+            out[chave] = (f"{texto(r.get('NUNOTAORIG'))}-{texto(r.get('SEQUENCIAORIG'))}", decimal(r.get("QTDATENDIDA")))
+        return out
+
+    def importar_itens(self, nunotas, vinculos) -> set[int]:
+        e = m.ITEM_PEDIDO
+        pedidos: set[int] = set()
+        regs = self.cliente.carregar_todos(
+            e.nome, list(e.campos), criterio=f"this.NUNOTA IN ({','.join(map(str, nunotas))})"
+        )
+        for r in regs:
+            codigo = f"{texto(r.get('NUNOTA'))}-{texto(r.get('SEQUENCIA'))}"
+            try:
+                origem, qtd_atendida = vinculos.get(codigo, (None, Decimal("0")))
+                item_pedido = PedidoItem.objects.filter(codigo_sankhya=origem).only("pk", "pedido_id").first() if origem else None
+                if origem and not item_pedido:
+                    self.erro(f"Item {codigo}: pedido de origem {origem} ainda não importado.", codigo, r)
+                SyncRegistro.objects.create(execucao=self.ex, entidade="itens_nota", codigo_sankhya=codigo, dados=r)
+                with transaction.atomic():
+                    aplicar(NotaFiscalItem, codigo, {
+                        "nota_id": _id_por_codigo(NotaFiscalEntrada, r.get("NUNOTA")),
+                        "sequencia": int(texto(r.get("SEQUENCIA")) or 0),
+                        "produto_id": _id_por_codigo(ProdutoServico, r.get("CODPROD")),
+                        "unidade": texto(r.get("CODVOL")),
+                        "quantidade": decimal(r.get("QTDNEG")),
+                        "valor_unitario": decimal(r.get("VLRUNIT")),
+                        "pedido_item_id": item_pedido.pk if item_pedido else None,
+                        "quantidade_atendida": qtd_atendida,
+                    })
+                    if item_pedido:
+                        NotaFiscalItem.objects.filter(codigo_sankhya=codigo).update(pedido_id=item_pedido.pedido_id)
+                        pedidos.add(item_pedido.pedido_id)
+            except Exception as ex:  # noqa: BLE001
+                self.erro(f"Item da nota {codigo}: {ex}", codigo, r)
+        return pedidos
+
+
+def acompanhar(pedidos):
+    """Depois de importar: recalcula status/criticidade, confere pedido × NF e atualiza os avisos."""
+    from acompanhamento import alertas, servicos
+
+    cfg = servicos.Configuracao.atual()
+    for p in pedidos:
+        try:
+            servicos.atualizar_pedido(p, cfg)
+            servicos.conferir_pedido(p, cfg)
+            alertas.resolver_alertas_do_pedido(p, cfg)
+        except Exception:  # noqa: BLE001 - o acompanhamento não pode derrubar a importação
+            log.exception("Falha ao atualizar o acompanhamento do pedido %s", p.pk)
+
+
 def status_aprovacao(liberacoes: list[dict], cabecalho: dict):
     if liberacoes:
         if any(sim(r.get("REPROVADO")) for r in liberacoes):
@@ -361,11 +465,11 @@ def status_aprovacao(liberacoes: list[dict], cabecalho: dict):
 IMPORTADORES = {
     i.nome: i for i in (
         ImportadorEmpresa, ImportadorProjeto, ImportadorCentroCusto, ImportadorCondicaoPagamento,
-        ImportadorFornecedor, ImportadorProduto, ImportadorPedido,
+        ImportadorFornecedor, ImportadorProduto, ImportadorPedido, ImportadorNotaEntrada,
     )
 }
 CADASTROS = ["empresas", "projetos", "centros_custo", "condicoes_pagamento", "fornecedores", "produtos"]
-ORDEM = CADASTROS + ["pedidos"]
+ORDEM = CADASTROS + ["pedidos", "notas_entrada"]
 
 
 def _ultima_sincronizacao(nome) -> datetime | None:

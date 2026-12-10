@@ -111,6 +111,42 @@ verifica a conexão a cada hora.
   do usuário (CODVEND do pedido). O coordenador pode reatribuir, com motivo,
   e a sincronização não desfaz.
 
+## Acompanhamento (Fase 2)
+
+- **Notas de entrada**: importadas das TOPs do tipo "Nota de entrada" junto com o
+  vínculo item a item com o pedido de origem (TGFVAR). Depois de cada importação
+  o sistema recalcula entrega, NF e criticidade, confere pedido × recebimento × NF
+  e atualiza os avisos.
+- **Recebimento físico**: o material que chegou sem NF lançada é registrado no
+  pedido (aba Itens). Entrega e NF continuam sendo status separados.
+- **Conferência**: divergências de quantidade (NF maior que o pedido), preço
+  (acima da tolerância), unidade, produto fora do pedido e recebido sem NF há mais
+  de N dias úteis. Corrigida no Sankhya, a divergência fecha sozinha; senão, o
+  comprador justifica.
+- **Criticidade**: calculada pelo prazo, material essencial para obra, aprovação
+  parada e fornecedor sem retorno. O coordenador pode fixar, com motivo.
+- **Follow-up**: registro por pedido ou por item, com canal, retorno, dificuldade,
+  nova previsão (justificativa obrigatória) e próxima data. Sem próxima data, o
+  sistema agenda pela frequência da criticidade (padrão: crítica 1, alta 2, média
+  5, baixa 10 dias úteis). O histórico de follow-up não pode ser alterado.
+- **Avisos**: pedido vencendo, pedido atrasado, follow-up vencido, tarefa perto
+  do prazo ou atrasada, divergência. Vão para o comprador responsável (sem
+  comprador, para o coordenador), com lembrete após 1 dia útil e escalonamento ao
+  coordenador após 2 dias úteis. "Ciente" para os lembretes; "Adiar" exige motivo.
+- **Notificações e e-mail**: sino no topo; e-mail na hora para o que é crítico e
+  resumo diário às 8h. Sem `EMAIL_HOST` no `.env`, o e-mail só aparece no console.
+- **Tarefas**: o coordenador direciona a um ou vários compradores (uma tarefa
+  para cada), com prazo, prioridade, exigência de follow-up no pedido e de
+  aprovação. Troca de responsável exige motivo e fica no histórico.
+- **Desempenho**: follow-ups registrados, em dia e vencidos, qualidade do
+  registro, pedidos atrasados, entregas e tarefas no prazo, tempo até a ciência,
+  avisos escalados e mudanças de previsão, por comprador e período.
+- Prazos, frequências e feriados são ajustados pelo coordenador em Minha fila >
+  Regras e prazos.
+
+Rotinas agendadas (Celery Beat): avisos de hora em hora (7h às 19h, seg a sáb),
+e-mails imediatos a cada 5 minutos e resumo diário às 8h (dias úteis).
+
 ### Dados de exemplo
 
 Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
@@ -119,7 +155,8 @@ Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
 python manage.py carregar_exemplo
 ```
 
-Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas).
+Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas). O comando
+também cria follow-ups, tarefas e avisos de EXEMPLO.
 
 ## Regras que o código garante
 
@@ -136,7 +173,7 @@ Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas)
 
 - [x] Fase 0: estrutura, login Google, perfis e permissões, auditoria, cliente Sankhya
 - [x] Fase 1: importação de pedidos com itens, catálogo de produtos, fornecedores, Dashboard
-- [ ] Fase 2: follow-up, confronto pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas
+- [x] Fase 2: follow-up, confronto pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas
 - [ ] Fase 3: Vendor List, homologação, documentos, captação e metas
 - [ ] Fase 4: requisições, contratos e locações, entregas, calendário
 - [ ] Fase 5: indicadores, ranking, relatórios Excel/PDF
