@@ -147,6 +147,36 @@ verifica a conexão a cada hora.
 Rotinas agendadas (Celery Beat): avisos de hora em hora (7h às 19h, seg a sáb),
 e-mails imediatos a cada 5 minutos e resumo diário às 8h (dias úteis).
 
+## Fornecedores (Fase 3)
+
+- **Vendor List** (`/fornecedores`): fornecedores do Sankhya e os captados que
+  ainda não estão no ERP (origem manual), com situação de homologação,
+  categorias, responsável, pedidos abertos, nota de avaliação e alerta de
+  documento vencido. Dados cadastrais do Sankhya não são editados aqui.
+- **Ficha do fornecedor**: barra de documentação obrigatória, checklist de
+  documentos (pendente, aguardando análise, aprovado, vencendo, vencido,
+  reprovado) com envio de arquivo (PDF, imagem, Word, Excel ou ZIP até 20 MB),
+  histórico de contatos, avaliações (prazo, qualidade, atendimento, preço) e
+  histórico de alterações. Um novo envio substitui o anterior, que fica guardado.
+- **Homologação** (`/homologacao`): fila de documentos para o coordenador
+  aprovar ou reprovar (com motivo), vencidos e a vencer, fornecedores em
+  análise. Homologar exige toda a documentação obrigatória aprovada, ou uma
+  restrição escrita. Reprovar, bloquear e desbloquear exigem motivo.
+- **Documentos exigidos** são configuráveis: obrigatório, com validade, dias de
+  aviso e categorias a que se aplicam (sem categoria = todos). O sistema já vem
+  com os documentos comuns (cartão CNPJ, contrato social, CND federal, CRF do
+  FGTS, CNDT, certidões estadual e municipal, dados bancários) e alguns por
+  categoria (CA de EPI, documentação de equipamentos, licença de transporte).
+- **Avisos**: documento perto do vencimento ou vencido vai para o comprador
+  responsável pelo fornecedor, com o mesmo lembrete e escalonamento da Fase 2.
+- **Captação** (`/captacao`): funil prospecção → contato → documentação →
+  homologação → cadastrado, com bloqueio de CNPJ duplicado. "Levar para a Vendor
+  List" cria a ficha; a oportunidade conta como cadastrada quando o fornecedor é
+  homologado. Metas mensais por comprador, definidas pelo coordenador.
+- Quando um fornecedor captado aparece no Sankhya, a importação o liga pelo
+  CNPJ em vez de criar outro.
+- Arquivos ficam em `backend/media/` (fora do Git). Na nuvem, usar um bucket.
+
 ### Dados de exemplo
 
 Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
@@ -174,7 +204,7 @@ também cria follow-ups, tarefas e avisos de EXEMPLO.
 - [x] Fase 0: estrutura, login Google, perfis e permissões, auditoria, cliente Sankhya
 - [x] Fase 1: importação de pedidos com itens, catálogo de produtos, fornecedores, Dashboard
 - [x] Fase 2: follow-up, confronto pedido × recebimento × NF, criticidade, avisos, tarefas direcionadas
-- [ ] Fase 3: Vendor List, homologação, documentos, captação e metas
+- [x] Fase 3: Vendor List, homologação, documentos, captação e metas
 - [ ] Fase 4: requisições, contratos e locações, entregas, calendário
 - [ ] Fase 5: indicadores, ranking, relatórios Excel/PDF
 - [ ] Fase 6: requisições, aprovações e financeiro do Sankhya, conciliação, monitoramento

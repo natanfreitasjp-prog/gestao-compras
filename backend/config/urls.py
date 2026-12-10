@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 
 from acompanhamento import api as acompanhamento
 from contas import views as contas
+from fornecedores import api as fornecedores
 from core.api import AuditoriaLista
 from cadastros import api as cadastros
 from pedidos import api as pedidos
@@ -16,7 +17,12 @@ router.register("usuarios", contas.UsuarioViewSet, basename="usuario")
 router.register("perfis", contas.PerfilViewSet, basename="perfil")
 router.register("pedidos", pedidos.PedidoViewSet, basename="pedido")
 router.register("produtos", cadastros.ProdutoViewSet, basename="produto")
-router.register("fornecedores", cadastros.FornecedorViewSet, basename="fornecedor")
+router.register("fornecedores", fornecedores.FornecedorViewSet, basename="fornecedor")
+router.register("documentos-fornecedor", fornecedores.DocumentoViewSet, basename="documento-fornecedor")
+router.register("categorias-fornecimento", fornecedores.CategoriaViewSet, basename="categoria-fornecimento")
+router.register("tipos-documento", fornecedores.TipoDocumentoViewSet, basename="tipo-documento")
+router.register("oportunidades", fornecedores.OportunidadeViewSet, basename="oportunidade")
+router.register("metas-captacao", fornecedores.MetaViewSet, basename="meta-captacao")
 router.register("tops", sankhya.TopViewSet, basename="top")
 router.register("tarefas", tarefas.TarefaViewSet, basename="tarefa")
 router.register("avisos", acompanhamento.AlertaViewSet, basename="aviso")
@@ -46,6 +52,7 @@ urlpatterns = [
     path("api/sankhya/erros/", sankhya.erros),
     path("api/dashboard/pedidos/", pedidos.dashboard_pedidos),
     path("api/minha-fila/", acompanhamento.minha_fila),
+    path("api/captacao/painel/", fornecedores.painel_captacao),
     path("api/acompanhamento/configuracao/", acompanhamento.configuracao),
     path("api/indicadores/desempenho/", acompanhamento.desempenho),
     path("api/", include(router.urls)),

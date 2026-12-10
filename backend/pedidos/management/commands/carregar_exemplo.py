@@ -103,6 +103,7 @@ class Command(BaseCommand):
             criados += 1
         self.stdout.write(self.style.SUCCESS(f"{criados} pedidos de EXEMPLO criados."))
         self.acompanhamento(rnd, compradores)
+        self.fornecedores(rnd, compradores)
 
     def acompanhamento(self, rnd, compradores):
         """Fase 2: criticidade, alguns follow-ups e tarefas de EXEMPLO, e os avisos."""
@@ -137,3 +138,50 @@ class Command(BaseCommand):
                     )
         r = alertas.gerar_alertas()
         self.stdout.write(self.style.SUCCESS(f"Acompanhamento de EXEMPLO pronto: {r}"))
+
+    def fornecedores(self, rnd, compradores):
+        """Fase 3: categorias, documentos, homologação e captação de EXEMPLO."""
+        from datetime import date
+
+        from django.core.files.base import ContentFile
+
+        from cadastros.models import CategoriaFornecimento
+        from fornecedores import servicos
+        from fornecedores.models import Oportunidade, TipoDocumento
+
+        coord = Usuario.objects.filter(perfil__codigo="coordenador", is_active=True).first()
+        if coord is None or Oportunidade.objects.filter(nome__startswith="EXEMPLO").exists():
+            return
+        cats = list(CategoriaFornecimento.objects.all())
+        hoje = timezone.localdate()
+        with contexto.usar(contexto.Contexto(usuario_id=coord.pk)):
+            for i, f in enumerate(Fornecedor.objects.filter(razao_social__startswith="EXEMPLO")):
+                f.responsavel = compradores[i % len(compradores)]
+                f.save()
+                f.categorias.set(rnd.sample(cats, 1))
+                for t in TipoDocumento.exigidos_para(f).filter(obrigatorio=True):
+                    if i % 3 == 2 and rnd.random() < 0.5:
+                        continue  # alguns ficam pendentes
+                    validade = hoje + timedelta(days=rnd.choice([-5, 12, 90, 180])) if t.exige_validade else None
+                    arquivo = ContentFile(b"%PDF-1.4 EXEMPLO", name=f"EXEMPLO_{t.pk}.pdf")
+                    arquivo.size = len(b"%PDF-1.4 EXEMPLO")
+                    d = servicos.enviar_documento(f, t, arquivo, f.responsavel, validade=validade)
+                    if validade is None or validade >= hoje:
+                        if rnd.random() < 0.85:
+                            servicos.aprovar_documento(d, coord)
+                    else:
+                        d.status, d.analisado_por = "APROVADO", coord
+                        d.save()
+                if i % 3 == 0:
+                    servicos.homologar(f, coord, restricao="" if servicos.percentual(f)["pct"] == 100 else "EXEMPLO: documentos em regularização")
+            nomes = ["EXEMPLO Areal Vale", "EXEMPLO Pré-moldados Sul", "EXEMPLO Locadora Alfa", "EXEMPLO Uniformes Já",
+                     "EXEMPLO Fretes Rápidos", "EXEMPLO Ferragens Centro"]
+            for i, nome in enumerate(nomes):
+                o = servicos.criar_oportunidade(coord, compradores[i % len(compradores)], nome=nome,
+                                                categoria=rnd.choice(cats), cidade="Cidade EXEMPLO", uf="SP")
+                if i >= 2:
+                    servicos.levar_para_vendor_list(o, coord)
+            for c in compradores:
+                servicos.MetaCaptacao.objects.get_or_create(usuario=c, mes=hoje.replace(day=1), categoria=None,
+                                                            defaults={"quantidade": 2})
+        self.stdout.write(self.style.SUCCESS("Vendor List e captação de EXEMPLO prontas."))

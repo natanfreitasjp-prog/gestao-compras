@@ -44,6 +44,24 @@ export const PRIORIDADE: Record<string, [string, 'vermelho' | 'laranja' | 'azul'
   BAIXA: ['Baixa', 'cinza'],
 }
 
+export const SITUACAO_FORNECEDOR: Record<string, [string, 'cinza' | 'azul' | 'verde' | 'amarelo' | 'vermelho']> = {
+  EM_CADASTRO: ['Em cadastro', 'cinza'],
+  EM_ANALISE: ['Em análise', 'azul'],
+  HOMOLOGADO: ['Homologado', 'verde'],
+  HOMOLOGADO_RESTRICAO: ['Homologado com restrição', 'amarelo'],
+  REPROVADO: ['Reprovado', 'vermelho'],
+  BLOQUEADO: ['Bloqueado', 'vermelho'],
+}
+
+export const SITUACAO_DOCUMENTO: Record<string, [string, 'cinza' | 'azul' | 'verde' | 'amarelo' | 'vermelho']> = {
+  PENDENTE: ['Pendente', 'cinza'],
+  RECEBIDO: ['Aguardando análise', 'azul'],
+  APROVADO: ['Aprovado', 'verde'],
+  VENCENDO: ['Vencendo', 'amarelo'],
+  VENCIDO: ['Vencido', 'vermelho'],
+  REPROVADO: ['Reprovado', 'vermelho'],
+}
+
 export function SeloCriticidade({ valor }: { valor: string }) {
   if (!valor) return <span className="text-slate-400">—</span>
   return <SeloStatus mapa={CRITICIDADE} valor={valor} />

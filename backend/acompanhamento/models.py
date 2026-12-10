@@ -214,6 +214,8 @@ class Alerta(models.Model):
         TAREFA_ATRASADA = "TAREFA_ATRASADA", "Tarefa atrasada"
         RECEBIDO_SEM_NF = "RECEBIDO_SEM_NF", "Recebido sem NF lançada"
         DIVERGENCIA = "DIVERGENCIA", "Divergência pedido × NF"
+        DOCUMENTO_VENCENDO = "DOCUMENTO_VENCENDO", "Documento de fornecedor vencendo"
+        DOCUMENTO_VENCIDO = "DOCUMENTO_VENCIDO", "Documento de fornecedor vencido"
 
     class Estado(models.TextChoices):
         ABERTO = "ABERTO", "Aberto"
@@ -232,6 +234,8 @@ class Alerta(models.Model):
     responsavel = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="alertas")
     pedido = models.ForeignKey(PedidoCompra, null=True, blank=True, on_delete=models.PROTECT, related_name="alertas")
     tarefa = models.ForeignKey("tarefas.Tarefa", null=True, blank=True, on_delete=models.PROTECT, related_name="alertas")
+    fornecedor = models.ForeignKey("cadastros.Fornecedor", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="alertas")
     titulo = models.CharField(max_length=200)
     mensagem = models.TextField(blank=True)
     cor = models.CharField(max_length=10, choices=Cor.choices)
@@ -258,6 +262,8 @@ class Alerta(models.Model):
             return f"/pedidos/{self.pedido_id}"
         if self.tarefa_id:
             return f"/tarefas?abrir={self.tarefa_id}"
+        if self.fornecedor_id:
+            return f"/fornecedores/{self.fornecedor_id}"
         return "/"
 
 

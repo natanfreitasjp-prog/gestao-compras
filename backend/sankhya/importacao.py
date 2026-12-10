@@ -224,6 +224,20 @@ class ImportadorProduto(Importador):
 class ImportadorFornecedor(Importador):
     nome, entidade, modelo = "fornecedores", m.FORNECEDOR, Fornecedor
 
+    def processar(self, registros):
+        return super().processar(self.vincular_manuais(r) for r in registros)
+
+    def vincular_manuais(self, r):
+        """Fornecedor captado (origem manual) que chegou ao Sankhya: liga pelo CNPJ
+        em vez de criar outro, preservando documentos e homologação."""
+        codigo, cnpj = texto(r.get("CODPARC")), "".join(c for c in texto(r.get("CGC_CPF")) if c.isdigit())
+        if cnpj and codigo and not Fornecedor.objects.filter(codigo_sankhya=codigo).exists():
+            for f in Fornecedor.objects.filter(origem=OrigemDado.MANUAL, codigo_sankhya__isnull=True).exclude(cnpj=""):
+                if "".join(c for c in f.cnpj if c.isdigit()) == cnpj:
+                    Fornecedor.objects.filter(pk=f.pk).update(codigo_sankhya=codigo)
+                    break
+        return r
+
     def valores(self, r):
         return {
             "razao_social": texto(r.get("RAZAOSOCIAL")) or texto(r.get("NOMEPARC")),
