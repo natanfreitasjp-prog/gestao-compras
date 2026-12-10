@@ -216,6 +216,10 @@ class Alerta(models.Model):
         DIVERGENCIA = "DIVERGENCIA", "Divergência pedido × NF"
         DOCUMENTO_VENCENDO = "DOCUMENTO_VENCENDO", "Documento de fornecedor vencendo"
         DOCUMENTO_VENCIDO = "DOCUMENTO_VENCIDO", "Documento de fornecedor vencido"
+        CONTRATO_VENCENDO = "CONTRATO_VENCENDO", "Contrato perto do fim"
+        CONTRATO_VENCIDO = "CONTRATO_VENCIDO", "Contrato vencido sem renovação"
+        REAJUSTE_PROXIMO = "REAJUSTE_PROXIMO", "Reajuste de contrato próximo"
+        DEVOLUCAO_ATRASADA = "DEVOLUCAO_ATRASADA", "Equipamento locado com devolução atrasada"
 
     class Estado(models.TextChoices):
         ABERTO = "ABERTO", "Aberto"
@@ -236,6 +240,8 @@ class Alerta(models.Model):
     tarefa = models.ForeignKey("tarefas.Tarefa", null=True, blank=True, on_delete=models.PROTECT, related_name="alertas")
     fornecedor = models.ForeignKey("cadastros.Fornecedor", null=True, blank=True, on_delete=models.PROTECT,
                                    related_name="alertas")
+    contrato = models.ForeignKey("contratos.Contrato", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="alertas")
     titulo = models.CharField(max_length=200)
     mensagem = models.TextField(blank=True)
     cor = models.CharField(max_length=10, choices=Cor.choices)
@@ -262,6 +268,8 @@ class Alerta(models.Model):
             return f"/pedidos/{self.pedido_id}"
         if self.tarefa_id:
             return f"/tarefas?abrir={self.tarefa_id}"
+        if self.contrato_id:
+            return f"/contratos/{self.contrato_id}"
         if self.fornecedor_id:
             return f"/fornecedores/{self.fornecedor_id}"
         return "/"

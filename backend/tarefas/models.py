@@ -62,6 +62,8 @@ class Tarefa(ModeloAuditado):
         "acompanhamento.Followup", null=True, blank=True, on_delete=models.PROTECT, related_name="tarefas"
     )
     justificativa_conclusao = models.TextField(blank=True)
+    recorrencia = models.ForeignKey("tarefas.TarefaRecorrente", null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="tarefas")
 
     class Meta:
         ordering = ["prazo", "-prioridade"]
@@ -110,3 +112,48 @@ class TarefaComentario(models.Model):
 
     class Meta:
         ordering = ["registrado_em"]
+
+
+class TarefaRecorrente(ModeloAuditado):
+    """Modelo que gera tarefas automaticamente (ex.: toda segunda, conferir
+    locações da obra; todo dia 5, cobrar certidões vencidas)."""
+
+    modulo_auditoria = "tarefas"
+
+    class Frequencia(models.TextChoices):
+        DIARIA = "DIARIA", "Todo dia útil"
+        SEMANAL = "SEMANAL", "Semanal"
+        MENSAL = "MENSAL", "Mensal"
+
+    titulo = models.CharField(max_length=200)
+    descricao = models.TextField(blank=True)
+    responsavel = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorrencias")
+    solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    frequencia = models.CharField(max_length=8, choices=Frequencia.choices)
+    dia_semana = models.PositiveSmallIntegerField(null=True, blank=True, help_text="0 = segunda ... 4 = sexta.")
+    dia_mes = models.PositiveSmallIntegerField(null=True, blank=True, help_text="1 a 28.")
+    prazo_dias = models.PositiveSmallIntegerField(default=0, help_text="Dias úteis para concluir após gerada.")
+    prioridade = models.CharField(max_length=10, choices=Tarefa.Prioridade.choices, default=Tarefa.Prioridade.NORMAL)
+    categoria = models.CharField(max_length=15, choices=Tarefa.Categoria.choices, default=Tarefa.Categoria.ADMINISTRATIVA)
+    exige_aprovacao = models.BooleanField(default=False)
+    ativo = models.BooleanField(default=True)
+    ultima_geracao = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["titulo"]
+
+    def __str__(self):
+        return self.titulo
+
+    def clean(self):
+        if self.frequencia == self.Frequencia.SEMANAL and self.dia_semana not in range(0, 5):
+            raise ValidationError({"dia_semana": "Escolha o dia da semana (segunda a sexta)."})
+        if self.frequencia == self.Frequencia.MENSAL and not (self.dia_mes and 1 <= self.dia_mes <= 28):
+            raise ValidationError({"dia_mes": "Escolha um dia do mês entre 1 e 28."})
+
+    def vence_em(self, d):
+        if self.frequencia == self.Frequencia.DIARIA:
+            return d.weekday() < 5
+        if self.frequencia == self.Frequencia.SEMANAL:
+            return d.weekday() == self.dia_semana
+        return d.day == self.dia_mes

@@ -104,6 +104,7 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"{criados} pedidos de EXEMPLO criados."))
         self.acompanhamento(rnd, compradores)
         self.fornecedores(rnd, compradores)
+        self.complementar(rnd, compradores)
 
     def acompanhamento(self, rnd, compradores):
         """Fase 2: criticidade, alguns follow-ups e tarefas de EXEMPLO, e os avisos."""
@@ -185,3 +186,85 @@ class Command(BaseCommand):
                 servicos.MetaCaptacao.objects.get_or_create(usuario=c, mes=hoje.replace(day=1), categoria=None,
                                                             defaults={"quantidade": 2})
         self.stdout.write(self.style.SUCCESS("Vendor List e captação de EXEMPLO prontas."))
+
+    def complementar(self, rnd, compradores):
+        """Fase 4: requisições ligadas aos pedidos, contratos/locações e tarefas recorrentes de EXEMPLO."""
+        from acompanhamento import alertas
+        from contratos import servicos as cs
+        from contratos.models import Contrato
+        from requisicoes import servicos as rs
+        from requisicoes.models import Requisicao, RequisicaoItem
+        from tarefas.models import TarefaRecorrente
+
+        coord = Usuario.objects.filter(perfil__codigo="coordenador", is_active=True).first()
+        if coord is None or Requisicao.objects.filter(exemplo=True).exists():
+            return
+        hoje = timezone.localdate()
+        agora = timezone.now()
+        pedidos = list(PedidoCompra.objects.filter(exemplo=True).prefetch_related("itens"))
+        # requisições: uma por pedido (para metade deles) e algumas ainda sem pedido
+        n = 0
+        for p in pedidos[: len(pedidos) // 2] + [None] * 6:
+            n += 1
+            emissao = (p.data_emissao - timedelta(days=rnd.randint(2, 10))) if p else hoje - timedelta(days=rnd.randint(0, 12))
+            aprovada = p is not None or rnd.random() < 0.5
+            r = Requisicao.objects.create(
+                codigo_sankhya=f"EX-R{n}", numero=f"EXR{500 + n}", top_codigo=rnd.choice([3, 4, 6]),
+                projeto=p.projeto if p else rnd.choice(list(ProjetoObra.objects.filter(codigo_sankhya__startswith="EX-P"))),
+                solicitante_sankhya=rnd.choice(["ENG.OBRA (EXEMPLO)", "ALMOX (EXEMPLO)", "ADM (EXEMPLO)"]),
+                data_emissao=emissao, data_necessidade=emissao + timedelta(days=rnd.randint(7, 30)),
+                status_aprovacao=StatusAprovacao.APROVADO if aprovada else StatusAprovacao.AGUARDANDO,
+                data_aprovacao=agora - timedelta(days=(hoje - emissao).days - 1) if aprovada else None,
+                observacoes_erp="Requisição de EXEMPLO (dado demonstrativo).", exemplo=True,
+            )
+            itens = list(p.itens.all()) if p else []
+            for seq, pi in enumerate(itens or [None, None], start=1):
+                ri = RequisicaoItem.objects.create(
+                    codigo_sankhya=f"EX-R{n}-{seq}", requisicao=r, sequencia=seq,
+                    produto=pi.produto if pi else None, descricao=pi.descricao if pi else "EXEMPLO item a comprar",
+                    unidade=pi.unidade if pi else "UN", quantidade=pi.quantidade_pedida if pi else Decimal("10"),
+                )
+                if pi:
+                    ri.itens_pedido.add(pi)
+            rs.atualizar(r)
+        forn = list(Fornecedor.objects.filter(razao_social__startswith="EXEMPLO"))
+        obras = list(ProjetoObra.objects.filter(codigo_sankhya__startswith="EX-P"))
+        locadora = next((f for f in forn if "Locadora" in f.razao_social), forn[0])
+        with contexto.usar(contexto.Contexto(usuario_id=coord.pk)):
+            defs = [
+                ("EXEMPLO-L01", "Locação de equipamentos para terraplenagem", Contrato.Tipo.LOCACAO, 20, 45),
+                ("EXEMPLO-L02", "Locação de andaimes e escoras", Contrato.Tipo.LOCACAO, 200, -5),
+                ("EXEMPLO-S01", "Vigilância patrimonial do canteiro", Contrato.Tipo.SERVICO, 150, 200),
+                ("EXEMPLO-F01", "Fornecimento contínuo de concreto usinado", Contrato.Tipo.FORNECIMENTO, 300, 25),
+            ]
+            for i, (num, obj, tipo, ini, dur) in enumerate(defs):
+                inicio = hoje - timedelta(days=ini)
+                c = cs.criar(coord, numero=num, objeto=obj, tipo=tipo,
+                             fornecedor=locadora if tipo == Contrato.Tipo.LOCACAO else rnd.choice(forn),
+                             projeto=obras[i % len(obras)], responsavel=compradores[i % len(compradores)],
+                             inicio=inicio, fim=hoje + timedelta(days=dur),
+                             valor_mensal=Decimal(rnd.randint(8, 60) * 1000), indice_reajuste=rnd.choice(["IPCA", "IGP-M", "INCC"]),
+                             data_reajuste=hoje + timedelta(days=rnd.choice([12, 40, 90])), exemplo=True,
+                             observacoes="Contrato de EXEMPLO (dado demonstrativo).")
+                if tipo == Contrato.Tipo.LOCACAO:
+                    for j, (desc, ident, per, val) in enumerate([
+                        ("Escavadeira hidráulica 20t", "EX-PLACA-1A23", "MES", 28000),
+                        ("Rolo compactador", "EX-SERIE-778", "MES", 14000),
+                        ("Andaime tubular (módulo)", "", "MES", 35),
+                        ("Gerador 80 kVA", "EX-PAT-0042", "DIA", 650),
+                    ][i * 2: i * 2 + 2]):
+                        cs.adicionar_item(c, coord, descricao=desc, identificacao=ident, periodicidade=per,
+                                          valor_unitario=Decimal(val), quantidade=Decimal(40 if "módulo" in desc else 1),
+                                          projeto=obras[(i + j) % len(obras)], entrada=inicio + timedelta(days=2),
+                                          devolucao_prevista=hoje + timedelta(days=[-3, 6, 15, -1][i * 2 + j]))
+                cs.registrar_evento(c, coord, "MEDICAO", "EXEMPLO: medição do mês anterior", valor=c.valor_mensal,
+                                    data=hoje - timedelta(days=10))
+            for titulo, freq, extra in [
+                ("EXEMPLO: atualizar planilha de saldo de contratos", "SEMANAL", {"dia_semana": 0}),
+                ("EXEMPLO: conferir requisições sem comprador", "DIARIA", {}),
+                ("EXEMPLO: fechar medições de locação", "MENSAL", {"dia_mes": 25}),
+            ]:
+                TarefaRecorrente.objects.create(titulo=titulo, frequencia=freq, responsavel=rnd.choice(compradores),
+                                                solicitante=coord, prazo_dias=1, **extra)
+        r = alertas.gerar_alertas()
+        self.stdout.write(self.style.SUCCESS(f"Requisições, contratos e rotinas de EXEMPLO prontos: {r}"))

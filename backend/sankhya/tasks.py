@@ -21,7 +21,7 @@ def importar_cadastros():
 
 @shared_task(name="sankhya.importar_pedidos")
 def importar_pedidos():
-    return _resumo(importacao.importar_varios(["pedidos", "notas_entrada"]))
+    return _resumo(importacao.importar_varios(["pedidos", "notas_entrada", "requisicoes"]))
 
 
 @shared_task(name="sankhya.importar_manual")

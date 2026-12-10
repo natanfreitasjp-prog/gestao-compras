@@ -29,10 +29,10 @@ class ItemSerializer(serializers.ModelSerializer):
 
 
 class PedidoListaSerializer(serializers.ModelSerializer):
-    fornecedor_nome = serializers.CharField(source="fornecedor.__str__", default=None, read_only=True)
+    fornecedor_nome = serializers.StringRelatedField(source="fornecedor", default=None)
     fornecedor_cnpj = serializers.CharField(source="fornecedor.cnpj", default=None, read_only=True)
-    projeto_nome = serializers.CharField(source="projeto.__str__", default=None, read_only=True)
-    comprador_nome = serializers.CharField(source="comprador.__str__", default=None, read_only=True)
+    projeto_nome = serializers.StringRelatedField(source="projeto", default=None)
+    comprador_nome = serializers.StringRelatedField(source="comprador", default=None)
     previsao_vigente = serializers.DateField(read_only=True)
     atrasado = serializers.BooleanField(read_only=True)
     dias_atraso = serializers.IntegerField(read_only=True)
@@ -51,10 +51,10 @@ class PedidoListaSerializer(serializers.ModelSerializer):
 
 class PedidoDetalheSerializer(PedidoListaSerializer):
     itens = ItemSerializer(many=True, read_only=True)
-    empresa_nome = serializers.CharField(source="empresa.__str__", default=None, read_only=True)
-    centro_custo_nome = serializers.CharField(source="centro_custo.__str__", default=None, read_only=True)
-    condicao_pagamento_nome = serializers.CharField(source="condicao_pagamento.__str__", default=None, read_only=True)
-    atualizado_por_nome = serializers.CharField(source="atualizado_por.__str__", default=None, read_only=True)
+    empresa_nome = serializers.StringRelatedField(source="empresa", default=None)
+    centro_custo_nome = serializers.StringRelatedField(source="centro_custo", default=None)
+    condicao_pagamento_nome = serializers.StringRelatedField(source="condicao_pagamento", default=None)
+    atualizado_por_nome = serializers.StringRelatedField(source="atualizado_por", default=None)
 
     class Meta(PedidoListaSerializer.Meta):
         fields = PedidoListaSerializer.Meta.fields + [
@@ -274,4 +274,79 @@ def dashboard_pedidos(request):
         "por_comprador": por_comprador,
         "por_fluxo": por_fluxo,
         "mais_atrasados": PedidoListaSerializer(mais_atrasados, many=True).data,
+    })
+
+
+@api_view(["GET"])
+@permission_classes([requer("entregas.ver")])
+def entregas(request):
+    """Itens com saldo a receber (pedidos aprovados), pela previsão vigente do
+    item (follow-up do item > follow-up do pedido > previsão do ERP), com total
+    por obra. Filtros: janela (atrasadas|hoje|7|30|todas), projeto, comprador
+    (meus|id), fornecedor, busca."""
+    from datetime import timedelta
+
+    from django.db.models import F
+    from django.db.models.functions import Coalesce
+    from django.utils import timezone
+
+    p, u = request.query_params, request.user
+    hoje = timezone.localdate()
+    qs = (
+        PedidoItem.objects.filter(cancelado=False, pedido__status_aprovacao=StatusAprovacao.APROVADO)
+        .exclude(pedido__status_entrega=StatusEntrega.ENTREGUE)
+        .filter(quantidade_pedida__gt=F("quantidade_entregue"))
+        .filter(quantidade_pedida__gt=F("quantidade_recebida_fisica"))
+        .select_related("pedido__fornecedor", "pedido__projeto", "pedido__comprador", "produto")
+        .annotate(previsao=Coalesce("previsao_interna", "pedido__previsao_interna", "pedido__data_prevista_erp"))
+    )
+    if p.get("projeto"):
+        qs = qs.filter(pedido__projeto_id=p["projeto"])
+    if p.get("comprador") == "meus":
+        qs = qs.filter(pedido__comprador=u)
+    elif p.get("comprador"):
+        qs = qs.filter(pedido__comprador_id=p["comprador"])
+    if p.get("fornecedor"):
+        qs = qs.filter(pedido__fornecedor_id=p["fornecedor"])
+    if p.get("busca"):
+        b = p["busca"]
+        qs = qs.filter(Q(descricao__icontains=b) | Q(pedido__numero__icontains=b)
+                       | Q(pedido__fornecedor__nome__icontains=b))
+    contagem = {
+        "atrasadas": qs.filter(previsao__lt=hoje).count(),
+        "hoje": qs.filter(previsao=hoje).count(),
+        "proximos_7": qs.filter(previsao__gt=hoje, previsao__lte=hoje + timedelta(days=7)).count(),
+        "sem_previsao": qs.filter(previsao__isnull=True).count(),
+    }
+    janela = p.get("janela", "7")
+    if janela == "atrasadas":
+        qs = qs.filter(previsao__lt=hoje)
+    elif janela == "hoje":
+        qs = qs.filter(previsao=hoje)
+    elif janela in ("7", "30"):
+        qs = qs.filter(previsao__lte=hoje + timedelta(days=int(janela)))
+    elif janela == "sem_previsao":
+        qs = qs.filter(previsao__isnull=True)
+    qs = qs.order_by(F("previsao").asc(nulls_last=True), "pedido__numero", "sequencia")
+    itens, por_obra = [], {}
+    for i in qs[:1000]:
+        ped = i.pedido
+        obra = str(ped.projeto) if ped.projeto_id else "Sem obra"
+        atrasado = bool(i.previsao and i.previsao < hoje)
+        por_obra.setdefault(obra, {"obra": obra, "projeto": ped.projeto_id, "itens": 0, "atrasados": 0})
+        por_obra[obra]["itens"] += 1
+        por_obra[obra]["atrasados"] += int(atrasado)
+        itens.append({
+            "id": i.pk, "pedido": ped.pk, "pedido_numero": ped.numero, "sequencia": i.sequencia,
+            "descricao": i.descricao or (str(i.produto) if i.produto_id else ""), "unidade": i.unidade,
+            "quantidade_pedida": i.quantidade_pedida, "saldo": i.saldo, "previsao": i.previsao,
+            "atrasado": atrasado, "dias_atraso": (hoje - i.previsao).days if atrasado else 0,
+            "fornecedor_nome": str(ped.fornecedor) if ped.fornecedor_id else None,
+            "projeto": ped.projeto_id, "projeto_nome": obra, "comprador_nome": str(ped.comprador or "") or None,
+            "status_item": i.status_item, "criticidade": ped.criticidade_vigente, "exemplo": ped.exemplo,
+        })
+    return Response({
+        "contagem": contagem,
+        "por_obra": sorted(por_obra.values(), key=lambda o: (-o["atrasados"], -o["itens"])),
+        "itens": itens, "truncado": len(itens) >= 1000,
     })

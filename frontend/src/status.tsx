@@ -87,3 +87,25 @@ export const moeda = (v: string | number | null | undefined) =>
   Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 export const numero = (v: string | number) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })
+
+export const SITUACAO_REQUISICAO: Record<string, [string, 'amarelo' | 'azul' | 'laranja' | 'verde' | 'vermelho' | 'cinza']> = {
+  AGUARDANDO_APROVACAO: ['Aguardando aprovação', 'amarelo'],
+  APROVADA: ['Aprovada, aguardando compra', 'laranja'],
+  EM_COMPRA: ['Em compra (parcial)', 'azul'],
+  COMPRADA: ['Comprada, aguardando entrega', 'azul'],
+  ENTREGUE: ['Entregue', 'verde'],
+  REPROVADA: ['Reprovada', 'vermelho'],
+  CANCELADA: ['Cancelada', 'cinza'],
+}
+
+export const STATUS_CONTRATO: Record<string, [string, 'verde' | 'cinza' | 'vermelho']> = {
+  ATIVO: ['Ativo', 'verde'],
+  ENCERRADO: ['Encerrado', 'cinza'],
+  CANCELADO: ['Cancelado', 'vermelho'],
+}
+
+export const TIPO_CONTRATO: Record<string, string> = {
+  LOCACAO: 'Locação de equipamento', SERVICO: 'Prestação de serviço', FORNECIMENTO: 'Fornecimento contínuo', OUTRO: 'Outro',
+}
+
+export const PERIODICIDADE: Record<string, string> = { DIA: 'por dia', SEMANA: 'por semana', MES: 'por mês' }

@@ -298,3 +298,75 @@ def desempenho(request):
     linhas = [indicadores_comprador(u, de, ate) for u in usuarios]
     linhas.sort(key=lambda x: (-(x["followups_vencidos"] + x["tarefas_atrasadas"]), x["nome"]))
     return Response({"de": de, "ate": ate, "compradores": linhas})
+
+
+# ---------------- Calendário de prazos ----------------
+@api_view(["GET"])
+@permission_classes([requer("dashboard.ver")])
+def calendario(request):
+    """Prazos do mês num só lugar: entregas previstas, follow-ups, tarefas,
+    documentos de fornecedor, fim e reajuste de contratos, devoluções de
+    locação e necessidade das requisições. `?mes=AAAA-MM`; `?escopo=todos`
+    (com permissão de ver todos) ou o painel de um comprador (`?comprador=id`)."""
+    from calendar import monthrange
+
+    from contratos.models import Contrato, LocacaoItem
+    from fornecedores.models import DocumentoFornecedor
+    from requisicoes.models import ABERTAS as REQ_ABERTAS, Requisicao
+
+    hoje = timezone.localdate()
+    try:
+        ano, mes = (int(x) for x in request.query_params.get("mes", hoje.strftime("%Y-%m")).split("-"))
+        inicio = date(ano, mes, 1)
+    except ValueError:
+        raise ValidationError({"mes": "Use o formato AAAA-MM."})
+    fim = date(ano, mes, monthrange(ano, mes)[1])
+    todos = request.query_params.get("escopo") == "todos"
+    if todos and not request.user.tem_permissao("pedidos.ver_todos"):
+        raise PermissionDenied("Você só pode ver o seu próprio calendário.")
+    u = None if todos else _alvo(request, "pedidos.ver_todos")
+
+    def meu(qs, campo):
+        return qs if u is None else qs.filter(**{campo: u})
+
+    eventos = []
+
+    def add(d, tipo, titulo, link, cor, detalhe="", pendente=True):
+        eventos.append({"data": d, "tipo": tipo, "titulo": titulo, "detalhe": detalhe, "link": link, "cor": cor,
+                        "atrasado": bool(pendente and d < hoje)})
+
+    pedidos = meu(_abertos(PedidoCompra.objects.select_related("fornecedor", "projeto")), "comprador")
+    for p in pedidos.filter(status_aprovacao=StatusAprovacao.APROVADO).filter(
+            Q(previsao_interna__range=(inicio, fim)) | Q(previsao_interna__isnull=True,
+                                                         data_prevista_erp__range=(inicio, fim))):
+        add(p.previsao_vigente, "ENTREGA", f"Entrega do pedido {p.numero}", f"/pedidos/{p.pk}", "AZUL",
+            f"{p.fornecedor or 'Fornecedor não informado'} · {p.projeto or 'sem obra'}")
+    for p in pedidos.filter(proximo_followup__range=(inicio, fim)):
+        add(p.proximo_followup, "FOLLOWUP", f"Follow-up do pedido {p.numero}", f"/pedidos/{p.pk}", "LARANJA",
+            str(p.fornecedor or ""))
+    for t in meu(Tarefa.objects.filter(status__in=Tarefa.ABERTAS, prazo__range=(inicio, fim)), "responsavel") \
+            .select_related("responsavel"):
+        add(t.prazo, "TAREFA", t.titulo, f"/tarefas?abrir={t.pk}", "ROXO", f"Responsável: {t.responsavel}")
+    docs = DocumentoFornecedor.objects.select_related("fornecedor", "tipo").filter(
+        vigente=True, status="APROVADO", validade__range=(inicio, fim), fornecedor__ativo=True)
+    for d in meu(docs, "fornecedor__responsavel"):
+        add(d.validade, "DOCUMENTO", f"{d.tipo} vence: {d.fornecedor}", f"/fornecedores/{d.fornecedor_id}", "AMARELO")
+    contratos = meu(Contrato.objects.filter(status=Contrato.Status.ATIVO).select_related("fornecedor"), "responsavel")
+    for c in contratos.filter(fim__range=(inicio, fim)):
+        add(c.fim, "CONTRATO_FIM", f"Fim do contrato: {c.objeto}", f"/contratos/{c.pk}", "VERMELHO",
+            f"{c.fornecedor}{' · renovação automática' if c.renovacao_automatica else ''}")
+    for c in contratos.filter(data_reajuste__range=(inicio, fim)):
+        add(c.data_reajuste, "REAJUSTE", f"Reajuste: {c.objeto}", f"/contratos/{c.pk}", "AMARELO",
+            c.indice_reajuste or "")
+    itens = LocacaoItem.objects.filter(contrato__status=Contrato.Status.ATIVO, devolucao__isnull=True,
+                                       devolucao_prevista__range=(inicio, fim)).select_related("projeto", "contrato")
+    for i in meu(itens, "contrato__responsavel"):
+        add(i.devolucao_prevista, "DEVOLUCAO", f"Devolver: {i.descricao}", f"/contratos/{i.contrato_id}", "VERMELHO",
+            f"{i.projeto or 'sem obra'}{' · ' + i.identificacao if i.identificacao else ''}")
+    reqs = Requisicao.objects.filter(situacao__in=REQ_ABERTAS, data_necessidade__range=(inicio, fim)) \
+        .select_related("projeto")
+    for r in meu(reqs, "comprador"):
+        add(r.data_necessidade, "REQUISICAO", f"Necessidade da requisição {r.numero}", f"/requisicoes/{r.pk}",
+            "VERDE", str(r.projeto or ""))
+    eventos.sort(key=lambda e: (e["data"], e["tipo"]))
+    return Response({"inicio": inicio, "fim": fim, "eventos": eventos})

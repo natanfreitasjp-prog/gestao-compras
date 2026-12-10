@@ -62,12 +62,12 @@ export default function Integracao() {
           )}
           {tem('sankhya.sincronizar') && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <Botao variante="secundario" disabled={sincronizar.isPending} onClick={() => sincronizar.mutate(['pedidos'])}>Sincronizar pedidos</Botao>
+              <Botao variante="secundario" disabled={sincronizar.isPending} onClick={() => sincronizar.mutate(['pedidos', 'notas_entrada', 'requisicoes'])}>Sincronizar pedidos, notas e requisições</Botao>
               <Botao variante="secundario" disabled={sincronizar.isPending} onClick={() => sincronizar.mutate(null)}>Sincronizar tudo</Botao>
             </div>
           )}
           {sincronizar.isSuccess && <p className="mt-2 text-xs text-green-700">Sincronização iniciada. O histórico abaixo se atualiza sozinho.</p>}
-          <p className="mt-3 text-xs text-slate-500">Automático: cadastros a cada hora; pedidos a cada 15 min (6h às 21h, seg a sáb).</p>
+          <p className="mt-3 text-xs text-slate-500">Automático: cadastros a cada hora; pedidos, notas de entrada e requisições a cada 15 min (6h às 21h, seg a sáb).</p>
         </Cartao>
       </div>
 

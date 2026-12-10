@@ -36,4 +36,9 @@ app.conf.beat_schedule = {
         "task": "acompanhamento.resumo_diario",
         "schedule": crontab(minute=0, hour=8, day_of_week="1-5"),
     },
+    # Tarefas recorrentes do dia: 6h30, dias úteis.
+    "tarefas-gerar-recorrentes": {
+        "task": "tarefas.gerar_recorrentes",
+        "schedule": crontab(minute=30, hour=6, day_of_week="1-5"),
+    },
 }

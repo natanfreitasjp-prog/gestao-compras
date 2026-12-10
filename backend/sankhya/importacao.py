@@ -450,6 +450,122 @@ class ImportadorNotaEntrada(Importador):
         return pedidos
 
 
+class ImportadorRequisicao(Importador):
+    """Requisições (TOPs do tipo requisição), com itens, aprovação e o vínculo
+    com os pedidos gerados a partir delas (TGFVAR, NUNOTAORIG = requisição)."""
+
+    nome, entidade = "requisicoes", m.PEDIDO
+    RELIGAR = 500  # requisições abertas revistas a cada execução
+
+    def __init__(self, *a, **kw):
+        from requisicoes.models import Requisicao
+
+        super().__init__(*a, **kw)
+        self.modelo = Requisicao
+        self.tops = TopSankhya.codigos(TopSankhya.Tipo.REQUISICAO)
+
+    def criterio(self, desde):
+        expr, params = super().criterio(desde)
+        filtro = f"this.CODTIPOPER IN ({','.join(str(int(t)) for t in self.tops)})"
+        return (f"{filtro} AND {expr}" if expr else filtro), params
+
+    def valores(self, r):
+        return {
+            "numero": texto(r.get("NUMNOTA")) or texto(r.get("NUNOTA")),
+            "top_codigo": int(texto(r.get("CODTIPOPER")) or 0) or None,
+            "empresa_id": _id_por_codigo(Empresa, r.get("CODEMP")),
+            "projeto_id": _id_por_codigo(ProjetoObra, r.get("CODPROJ")),
+            "centro_custo_id": _id_por_codigo(CentroCusto, r.get("CODCENCUS")),
+            "solicitante_sankhya": texto(r.get("CODUSU")),
+            "data_emissao": data(r.get("DTNEG")),
+            "data_necessidade": data(r.get("DTPREVENT")),
+            "valor_total": decimal(r.get("VLRNOTA")).quantize(Decimal("0.01")),
+            "observacoes_erp": texto(r.get("OBSERVACAO")),
+        }
+
+    def executar(self, desde):
+        from requisicoes import servicos as rs
+        from requisicoes.models import ABERTAS, Requisicao
+
+        if not self.tops:
+            raise ErroSankhya("Nenhuma TOP de requisição configurada (Integração Sankhya > TOPs).")
+        cabecalhos = self.processar(self.registros(desde))
+        novos = [int(self.codigo(c)) for c in cabecalhos]
+        por_codigo = {self.codigo(c): c for c in cabecalhos}
+        for i in range(0, len(novos), LOTE_ITENS):
+            lote = novos[i : i + LOTE_ITENS]
+            self.importar_itens(lote)
+            self.atualizar_aprovacao(lote, por_codigo)
+        abertas = list(
+            Requisicao.objects.filter(situacao__in=ABERTAS).exclude(codigo_sankhya__isnull=True)
+            .order_by("-data_emissao").values_list("codigo_sankhya", flat=True)[: self.RELIGAR]
+        )
+        todas = sorted(set(novos) | {int(c) for c in abertas if c.isdigit()})
+        for i in range(0, len(todas), LOTE_ITENS):
+            self.ligar_pedidos(todas[i : i + LOTE_ITENS])
+        for r in Requisicao.objects.filter(codigo_sankhya__in=[str(n) for n in todas]):
+            rs.atualizar(r)
+        return cabecalhos
+
+    def importar_itens(self, nunotas):
+        from requisicoes.models import Requisicao, RequisicaoItem
+
+        e = m.ITEM_PEDIDO
+        for r in self.cliente.carregar_todos(e.nome, list(e.campos), criterio=f"this.NUNOTA IN ({','.join(map(str, nunotas))})"):
+            codigo = f"{texto(r.get('NUNOTA'))}-{texto(r.get('SEQUENCIA'))}"
+            try:
+                produto_id = _id_por_codigo(ProdutoServico, r.get("CODPROD"))
+                descricao = ProdutoServico.objects.filter(pk=produto_id).values_list("descricao", flat=True).first() if produto_id else ""
+                with transaction.atomic():
+                    aplicar(RequisicaoItem, codigo, {
+                        "requisicao_id": _id_por_codigo(Requisicao, r.get("NUNOTA")),
+                        "sequencia": int(texto(r.get("SEQUENCIA")) or 0), "produto_id": produto_id,
+                        "descricao": descricao or f"Produto {texto(r.get('CODPROD'))}", "unidade": texto(r.get("CODVOL")),
+                        "quantidade": decimal(r.get("QTDNEG")), "cancelado": False,
+                    })
+            except Exception as ex:  # noqa: BLE001
+                self.erro(f"Item da requisição {codigo}: {ex}", codigo, r)
+
+    def atualizar_aprovacao(self, nunotas, cabecalhos):
+        from requisicoes.models import Requisicao
+
+        e = m.LIBERACAO
+        libs: dict[str, list[dict]] = {}
+        try:
+            for r in self.cliente.carregar_todos(
+                e.nome, list(e.campos),
+                criterio=f"this.TABELA = 'TGFCAB' AND this.NUCHAVE IN ({','.join(map(str, nunotas))})",
+            ):
+                libs.setdefault(texto(r.get("NUCHAVE")), []).append(r)
+        except ErroSankhya as ex:
+            self.erro(f"Não foi possível ler as liberações (TSILIB): {ex}. Usando a situação da requisição.")
+        for nunota in map(str, nunotas):
+            status, quando = status_aprovacao(libs.get(nunota, []), cabecalhos.get(nunota, {}))
+            req = Requisicao.objects.filter(codigo_sankhya=nunota).first()
+            if req and (req.status_aprovacao != status or req.data_aprovacao != quando):
+                req.status_aprovacao, req.data_aprovacao = status, quando
+                req.save()
+
+    def ligar_pedidos(self, nunotas):
+        from requisicoes.models import RequisicaoItem
+
+        e = m.VINCULO_PEDIDO_NOTA
+        try:
+            regs = list(self.cliente.carregar_todos(
+                e.nome, list(e.campos), criterio=f"this.NUNOTAORIG IN ({','.join(map(str, nunotas))})"
+            ))
+        except ErroSankhya as ex:
+            self.erro(f"Não foi possível ler o vínculo requisição × pedido (TGFVAR): {ex}")
+            return
+        for r in regs:
+            item_req = RequisicaoItem.objects.filter(
+                codigo_sankhya=f"{texto(r.get('NUNOTAORIG'))}-{texto(r.get('SEQUENCIAORIG'))}").first()
+            item_ped = PedidoItem.objects.filter(
+                codigo_sankhya=f"{texto(r.get('NUNOTA'))}-{texto(r.get('SEQUENCIA'))}").first()
+            if item_req and item_ped:
+                item_req.itens_pedido.add(item_ped)
+
+
 def acompanhar(pedidos):
     """Depois de importar: recalcula status/criticidade, confere pedido × NF e atualiza os avisos."""
     from acompanhamento import alertas, servicos
@@ -479,11 +595,11 @@ def status_aprovacao(liberacoes: list[dict], cabecalho: dict):
 IMPORTADORES = {
     i.nome: i for i in (
         ImportadorEmpresa, ImportadorProjeto, ImportadorCentroCusto, ImportadorCondicaoPagamento,
-        ImportadorFornecedor, ImportadorProduto, ImportadorPedido, ImportadorNotaEntrada,
+        ImportadorFornecedor, ImportadorProduto, ImportadorPedido, ImportadorNotaEntrada, ImportadorRequisicao,
     )
 }
 CADASTROS = ["empresas", "projetos", "centros_custo", "condicoes_pagamento", "fornecedores", "produtos"]
-ORDEM = CADASTROS + ["pedidos", "notas_entrada"]
+ORDEM = CADASTROS + ["pedidos", "notas_entrada", "requisicoes"]
 
 
 def _ultima_sincronizacao(nome) -> datetime | None:

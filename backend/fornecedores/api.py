@@ -39,8 +39,8 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 class DocumentoSerializer(serializers.ModelSerializer):
     tipo_nome = serializers.CharField(source="tipo.nome", read_only=True)
     situacao = serializers.CharField(read_only=True)
-    enviado_por = serializers.CharField(source="criado_por.__str__", default=None, read_only=True)
-    analisado_por_nome = serializers.CharField(source="analisado_por.__str__", default=None, read_only=True)
+    enviado_por = serializers.StringRelatedField(source="criado_por", default=None)
+    analisado_por_nome = serializers.StringRelatedField(source="analisado_por", default=None)
     fornecedor_nome = serializers.CharField(source="fornecedor.__str__", read_only=True)
 
     class Meta:
@@ -71,7 +71,7 @@ class AvaliacaoSerializer(serializers.ModelSerializer):
 
 class FornecedorListaSerializer(serializers.ModelSerializer):
     situacao_nome = serializers.CharField(source="get_situacao_display", read_only=True)
-    responsavel_nome = serializers.CharField(source="responsavel.__str__", default=None, read_only=True)
+    responsavel_nome = serializers.StringRelatedField(source="responsavel", default=None)
     categorias_nomes = serializers.SerializerMethodField()
     pedidos_abertos = serializers.IntegerField(read_only=True, default=0)
     docs_vencidos = serializers.BooleanField(read_only=True, default=False)

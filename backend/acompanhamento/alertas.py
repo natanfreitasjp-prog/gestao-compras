@@ -42,6 +42,7 @@ class Condicao:
     pedido_id: int | None = None
     tarefa_id: int | None = None
     fornecedor_id: int | None = None
+    contrato_id: int | None = None
     extras: dict = field(default_factory=dict)
 
 
@@ -152,6 +153,55 @@ def resolver_alertas_do_fornecedor(fornecedor, hoje: date | None = None):
     return _aplicar(conds, Q(fornecedor=fornecedor, tipo__in=[T.DOCUMENTO_VENCENDO, T.DOCUMENTO_VENCIDO]))
 
 
+TIPOS_CONTRATO = [T.CONTRATO_VENCENDO, T.CONTRATO_VENCIDO, T.REAJUSTE_PROXIMO, T.DEVOLUCAO_ATRASADA]
+
+
+def condicoes_contrato(c, hoje: date) -> list[Condicao]:
+    """Contrato ativo perto do fim ou vencido, reajuste próximo e itens locados
+    com devolução atrasada. Contrato com renovação automática não avisa o fim,
+    só o reajuste."""
+    if c.status != "ATIVO":
+        return []
+    out: list[Condicao] = []
+    base = dict(responsavel_id=c.responsavel_id, contrato_id=c.pk, fornecedor_id=c.fornecedor_id)
+    nome = f"{c.numero + ' · ' if c.numero else ''}{c.objeto}"
+    if c.fim and not c.renovacao_automatica:
+        if c.fim < hoje:
+            out.append(Condicao(T.CONTRATO_VENCIDO, f"{T.CONTRATO_VENCIDO}:{c.pk}", f"Contrato vencido: {nome}",
+                                C.VERMELHO, critico=True, **base,
+                                mensagem=f"Fim em {_fmt(c.fim)}. Renove, encerre ou registre a devolução."))
+        elif (c.fim - hoje).days <= c.dias_aviso:
+            out.append(Condicao(T.CONTRATO_VENCENDO, f"{T.CONTRATO_VENCENDO}:{c.pk}",
+                                f"Contrato vence em {_fmt(c.fim)}: {nome}", C.AMARELO, **base,
+                                mensagem="Decida entre renovar, renegociar ou encerrar."))
+    if c.data_reajuste and (c.data_reajuste - hoje).days <= c.dias_aviso:
+        out.append(Condicao(T.REAJUSTE_PROXIMO, f"{T.REAJUSTE_PROXIMO}:{c.pk}",
+                            f"Reajuste {'vencido' if c.data_reajuste < hoje else 'em ' + _fmt(c.data_reajuste)}: {nome}",
+                            C.LARANJA if c.data_reajuste < hoje else C.AMARELO, **base,
+                            mensagem=f"Índice: {c.indice_reajuste or 'não informado'}. Registre o reajuste negociado."))
+    for i in c.itens.all():
+        if i.devolucao is None and i.devolucao_prevista and i.devolucao_prevista < hoje:
+            obra = f" na obra {i.projeto}" if i.projeto_id else ""
+            out.append(Condicao(T.DEVOLUCAO_ATRASADA, f"{T.DEVOLUCAO_ATRASADA}:{i.pk}",
+                                f"Devolução atrasada: {i.descricao}{obra}", C.VERMELHO, critico=True, **base,
+                                mensagem=f"Devolução prevista em {_fmt(i.devolucao_prevista)}. "
+                                         f"Cada dia a mais gera custo de locação."))
+    return out
+
+
+def contratos_para_avisar():
+    from contratos.models import Contrato
+
+    return Contrato.objects.filter(status="ATIVO").select_related("fornecedor").prefetch_related("itens__projeto")
+
+
+def resolver_alertas_do_contrato(contrato, hoje: date | None = None):
+    hoje = hoje or timezone.localdate()
+    c = contratos_para_avisar().filter(pk=contrato.pk).first()
+    conds = condicoes_contrato(c, hoje) if c else []
+    return _aplicar(conds, Q(contrato=contrato, tipo__in=TIPOS_CONTRATO))
+
+
 # ---------------- notificações ----------------
 def notificar(usuario_id, titulo, texto="", link="", cor="", imediata=False, alerta=None):
     if not usuario_id:
@@ -193,7 +243,7 @@ def _aplicar(condicoes: list[Condicao], escopo: Q) -> dict:
             a = Alerta.objects.create(
                 tipo=c.tipo, chave=c.chave, titulo=c.titulo, mensagem=c.mensagem, cor=c.cor, critico=c.critico,
                 responsavel_id=c.responsavel_id, pedido_id=c.pedido_id, tarefa_id=c.tarefa_id,
-                fornecedor_id=c.fornecedor_id,
+                fornecedor_id=c.fornecedor_id, contrato_id=c.contrato_id,
             )
             AlertaEvento.objects.create(alerta=a, tipo=AlertaEvento.Tipo.DISPARO, texto=c.mensagem)
             if c.responsavel_id:
@@ -248,6 +298,8 @@ def gerar_alertas(hoje: date | None = None) -> dict:
         conds += condicoes_tarefa(t, hoje)
     for d in documentos_para_avisar():
         conds += condicoes_documento(d, hoje)
+    for c in contratos_para_avisar():
+        conds += condicoes_contrato(c, hoje)
     r = _aplicar(conds, Q())
     r.update(lembrar_e_escalonar(cfg, hoje))
     return r

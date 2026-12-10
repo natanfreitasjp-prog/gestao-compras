@@ -10,7 +10,7 @@ from .models import SyncExecucao
 
 
 class SyncExecucaoSerializer(serializers.ModelSerializer):
-    disparado_por_nome = serializers.CharField(source="disparado_por.__str__", default=None, read_only=True)
+    disparado_por_nome = serializers.StringRelatedField(source="disparado_por", default=None)
     duracao_ms = serializers.IntegerField(read_only=True)
 
     class Meta:
