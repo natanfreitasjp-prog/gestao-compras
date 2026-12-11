@@ -1,6 +1,6 @@
 {
   "name": "Gestão de Compras",
-  "build": { "dockerfile": "Dockerfile" },
+  "build": { "dockerfile": "Dockerfile", "context": ".." },
   "features": {
     "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },

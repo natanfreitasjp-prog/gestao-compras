@@ -20,11 +20,19 @@ if curl -s -o /dev/null http://localhost:8000/api/saude/; then
 fi
 
 mkdir -p /tmp/compras
-bash .devcontainer/servicos.sh
-# Se a instalação ainda não terminou (ou falhou), faz agora.
-python -c "import django" 2>/dev/null || bash .devcontainer/preparar.sh || { echo "ERRO na instalação. Mande um print desta tela."; exit 1; }
+falhou() { echo ""; echo "ERRO: $*"; echo "Mande um print desta tela."; exit 1; }
+
+echo ">>> Ligando o banco e o Redis..."
+bash .devcontainer/servicos.sh || falhou "o banco não ligou."
+python -c "import django" 2>/dev/null \
+  || falhou "as bibliotecas do Python não estão instaladas: este Codespace foi criado com uma versão antiga. Apague-o e crie um novo."
+if [ ! -d frontend/node_modules/vite ] || [ ! -f .env ]; then
+  bash .devcontainer/preparar.sh || falhou "a instalação das telas não terminou."
+fi
 cd backend
-python manage.py migrate --noinput
+echo ">>> Atualizando o banco..."
+python manage.py migrate --noinput > /tmp/compras/migrate.log 2>&1 \
+  || { tail -20 /tmp/compras/migrate.log; falhou "a atualização do banco falhou."; }
 
 nohup python manage.py runserver 0.0.0.0:8000 > /tmp/compras/api.log 2>&1 &
 nohup celery -A config worker -l info > /tmp/compras/worker.log 2>&1 &
@@ -39,4 +47,4 @@ echo "   ./criar-coordenador seu.email@empresa.com.br"
 echo " Deixe este terminal aberto enquanto usa o sistema."
 echo "=============================================================="
 echo ""
-exec npx vite --host 0.0.0.0 --port 5173
+exec npx --no-install vite --host 0.0.0.0 --port 5173
