@@ -7,6 +7,7 @@ interface ConfigLogin {
   csrfToken: string
   googleClientId: string
   loginDesenvolvimento: boolean
+  ambienteTeste?: boolean
 }
 
 interface Auth {

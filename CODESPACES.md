@@ -26,19 +26,28 @@ Ele volta com os dados que você deixou.
 
 3. Na aba do sistema, digite o mesmo e-mail e entre.
 
-## Dados de teste (opcional)
+## Base de TESTES (separada da real)
 
-Para ver painéis, indicadores e relatórios com números antes de cadastrar os dados reais,
-abra um terminal novo (+) e rode:
+O Codespace sobe dois sistemas:
+
+- **Sistema real**: a aba da porta **5173**. Só entra o que vocês cadastrarem de verdade.
+- **Base de testes**: a aba da porta **5174** (em **PORTAS**, linha "Base de TESTES", ícone do globo).
+  Tem uma **faixa vermelha** no topo e banco próprio. Nada dela aparece no sistema real, nem nos
+  indicadores e relatórios.
+
+Entre nas duas com o mesmo e-mail do coordenador. Para encher a base de testes com dados fictícios
+(compradores João, Maria e Carlos, fornecedores, obras, pedidos, tarefas, contratos e metas, todos
+com o nome **EXEMPLO**), abra um terminal novo (+) e rode:
 
 ```
 ./carregar-dados-teste
 ```
 
-Depois atualize a página do sistema (F5). Tudo o que esse comando cria tem o nome
-**EXEMPLO** (compradores João, Maria e Carlos, fornecedores, obras, pedidos, tarefas,
-contratos e metas). Pode rodar de novo sem duplicar. Para começar do zero, sem os dados
-de teste, apague o Codespace e crie um novo.
+Para apagar tudo da base de testes e deixá-la vazia (a base real não muda):
+
+```
+./apagar-dados-teste
+```
 
 ## 3. Colocar as chaves do Sankhya (sandbox)
 

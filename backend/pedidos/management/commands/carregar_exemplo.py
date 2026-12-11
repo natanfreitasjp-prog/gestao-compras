@@ -1,7 +1,8 @@
 """Carrega dados DEMONSTRATIVOS para testar as telas sem o Sankhya.
 
 Tudo é marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e o campo
-`exemplo` dos pedidos). Só roda com DEBUG=true, para nunca ir à produção.
+`exemplo` dos pedidos). Só roda com DEBUG=true e AMBIENTE_TESTE=true (a base
+de testes, separada da real), para nunca misturar com dados reais.
 """
 
 import random
@@ -37,6 +38,11 @@ class Command(BaseCommand):
     def handle(self, pedidos, **_):
         if not settings.DEBUG:
             raise CommandError("Dados de exemplo só podem ser criados com DEBUG=true.")
+        if not settings.AMBIENTE_TESTE:
+            raise CommandError(
+                "Dados de exemplo só entram na base de TESTES (AMBIENTE_TESTE=true), para não misturar com os "
+                "dados reais. No Codespace use ./carregar-dados-teste."
+            )
         rnd = random.Random(42)
         hoje = timezone.localdate()
         perfil = Perfil.objects.get(codigo="comprador")
