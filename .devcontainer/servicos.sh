@@ -6,7 +6,12 @@ if ! pg_isready -h localhost -q; then
 fi
 redis-cli ping > /dev/null 2>&1 || redis-server --daemonize yes --dir /tmp > /dev/null
 for i in $(seq 1 30); do
-  pg_isready -h localhost -q && exit 0
+  if pg_isready -h localhost -q; then
+    # Base de TESTES (separada da real): cria na primeira vez.
+    psql -h localhost -U compras -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='compras_teste'" | grep -q 1 \
+      || createdb -h localhost -U compras compras_teste
+    exit 0
+  fi
   sleep 1
 done
 echo "ERRO: o banco (PostgreSQL) não ligou. Últimas linhas do registro:"

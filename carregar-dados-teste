@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Preenche a base de TESTES (separada da real) com dados fictícios marcados como EXEMPLO, para ver
+# painéis, indicadores e relatórios com números. A base real não é tocada. Uso: ./carregar-dados-teste
+cd "$(dirname "$0")"
+if ! python -c "import django" 2>/dev/null; then
+  echo "As bibliotecas do sistema não estão instaladas neste Codespace."
+  echo "Apague este Codespace e crie um novo (veja CODESPACES.md)."
+  exit 1
+fi
+echo ">>> Ligando o banco..."
+bash .devcontainer/servicos.sh || { echo "ERRO: o banco não ligou. Mande um print desta tela."; exit 1; }
+mkdir -p /tmp/compras
+echo ">>> Atualizando a base de testes..."
+if ! ( cd backend && source ../.devcontainer/ambiente-teste.sh && python manage.py migrate --noinput ) > /tmp/compras/migrate-teste.log 2>&1; then
+  tail -20 /tmp/compras/migrate-teste.log
+  echo "ERRO: a atualização da base de testes falhou. Mande um print desta tela."
+  exit 1
+fi
+bash .devcontainer/copiar-coordenadores.sh
+echo ">>> Criando os dados de teste (pode levar até 1 minuto)..."
+if ! ( cd backend && source ../.devcontainer/ambiente-teste.sh && python manage.py carregar_exemplo --pedidos "${1:-80}" ); then
+  echo "ERRO: não foi possível criar os dados de teste. Mande um print desta tela."
+  exit 1
+fi
+echo ""
+echo "Pronto! Os dados estão só na BASE DE TESTES (o endereço da porta 5174, com a faixa vermelha)."
+echo "A base real continua sem nenhum dado de teste. Para apagar a base de testes: ./apagar-dados-teste"

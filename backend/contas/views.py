@@ -53,6 +53,7 @@ def csrf(request):
             "googleClientId": settings.GOOGLE_CLIENT_ID,
             "loginDesenvolvimento": settings.DEBUG and settings.LOGIN_DESENVOLVIMENTO,
             "sankhyaAtivo": settings.SANKHYA_ATIVO,
+            "ambienteTeste": settings.AMBIENTE_TESTE,
         }
     )
 

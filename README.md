@@ -290,11 +290,17 @@ e-mails imediatos a cada 5 minutos e resumo diário às 8h (dias úteis).
 
 ### Dados de exemplo
 
-Para ver as telas sem o Sankhya (somente com `DEBUG=true`):
+Os dados de exemplo só entram numa **base de testes separada** (`DEBUG=true` e `AMBIENTE_TESTE=true`,
+com um `DATABASE_URL` próprio). Assim nunca se misturam com os dados reais. A base de testes mostra
+uma faixa vermelha "TESTE" em todas as telas.
 
 ```bash
-python manage.py carregar_exemplo
+DATABASE_URL=postgres://compras:compras@localhost:5432/compras_teste AMBIENTE_TESTE=true \
+  python manage.py carregar_exemplo
 ```
+
+No Codespace a base de testes sobe sozinha num endereço próprio (porta 5174), e os atalhos são
+`./carregar-dados-teste` e `./apagar-dados-teste`.
 
 Tudo fica marcado como EXEMPLO (nomes, e-mails @exemplo.com.br e selo nas telas). O comando
 também cria follow-ups, tarefas, avisos, requisições, contratos, locações, rotinas, metas, liberações e parcelas de EXEMPLO.

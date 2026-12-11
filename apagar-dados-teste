@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Apaga TODA a base de TESTES e a recria vazia (com os coordenadores). A base real não é tocada.
+cd "$(dirname "$0")"
+read -r -p "Apagar todos os dados da BASE DE TESTES? A base real não muda. (s/n) " resposta
+[ "$resposta" = "s" ] || [ "$resposta" = "S" ] || { echo "Nada foi apagado."; exit 0; }
+bash .devcontainer/servicos.sh || { echo "ERRO: o banco não ligou. Mande um print desta tela."; exit 1; }
+mkdir -p /tmp/compras
+echo ">>> Apagando a base de testes..."
+dropdb -h localhost -U compras --force --if-exists compras_teste && createdb -h localhost -U compras compras_teste \
+  || { echo "ERRO: não foi possível apagar a base de testes. Mande um print desta tela."; exit 1; }
+redis-cli -n 1 flushdb > /dev/null
+echo ">>> Recriando a base de testes vazia..."
+if ! ( cd backend && source ../.devcontainer/ambiente-teste.sh && python manage.py migrate --noinput ) > /tmp/compras/migrate-teste.log 2>&1; then
+  tail -20 /tmp/compras/migrate-teste.log
+  echo "ERRO: a recriação da base de testes falhou. Mande um print desta tela."
+  exit 1
+fi
+bash .devcontainer/copiar-coordenadores.sh
+echo ""
+echo "Pronto! A base de testes está vazia. Atualize a página dela (F5); talvez precise entrar de novo."

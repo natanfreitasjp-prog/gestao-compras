@@ -14,7 +14,8 @@
     "REDIS_URL": "redis://localhost:6379/0"
   },
   "forwardPorts": [
-    5173
+    5173,
+    5174
   ],
   "portsAttributes": {
     "5173": {
@@ -23,6 +24,14 @@
     },
     "8000": {
       "label": "API (interna)",
+      "onAutoForward": "silent"
+    },
+    "5174": {
+      "label": "Base de TESTES",
+      "onAutoForward": "notify"
+    },
+    "8001": {
+      "label": "API de testes (interna)",
       "onAutoForward": "silent"
     }
   },

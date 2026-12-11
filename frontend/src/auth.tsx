@@ -8,6 +8,7 @@ interface ConfigLogin {
   googleClientId: string
   loginDesenvolvimento: boolean
   sankhyaAtivo?: boolean
+  ambienteTeste?: boolean
 }
 
 interface Auth {
