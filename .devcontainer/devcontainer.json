@@ -1,12 +1,13 @@
 {
   "name": "Gestão de Compras",
-  "dockerComposeFile": "docker-compose.yml",
-  "service": "app",
-  "workspaceFolder": "/workspaces/gestao-compras",
+  "build": { "dockerfile": "Dockerfile" },
   "features": {
     "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },
-  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "containerEnv": {
+    "DATABASE_URL": "postgres://compras:compras@localhost:5432/compras",
+    "REDIS_URL": "redis://localhost:6379/0"
+  },
   "forwardPorts": [5173],
   "portsAttributes": {
     "5173": { "label": "Sistema de Compras", "onAutoForward": "openBrowser" },
@@ -15,7 +16,6 @@
   "postCreateCommand": "bash .devcontainer/preparar.sh",
   "postAttachCommand": "bash .devcontainer/iniciar.sh",
   "customizations": {
-    "codespaces": { "openFiles": ["CODESPACES.md"] },
-    "vscode": { "extensions": ["ms-python.python"] }
+    "codespaces": { "openFiles": ["CODESPACES.md"] }
   }
 }

@@ -4,4 +4,9 @@ if [ -z "$1" ]; then
   echo "Use: ./criar-coordenador seu.email@empresa.com.br"
   exit 1
 fi
+if ! python -c "import django" 2>/dev/null; then
+  echo "O ambiente do sistema não foi montado neste Codespace."
+  echo "Apague este Codespace em https://github.com/codespaces e crie um novo (veja CODESPACES.md)."
+  exit 1
+fi
 cd "$(dirname "$0")/backend" && python manage.py criar_coordenador "$1"
