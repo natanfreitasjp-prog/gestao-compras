@@ -7,6 +7,7 @@ interface ConfigLogin {
   csrfToken: string
   googleClientId: string
   loginDesenvolvimento: boolean
+  sankhyaAtivo?: boolean
 }
 
 interface Auth {
@@ -14,6 +15,7 @@ interface Auth {
   carregando: boolean
   config: ConfigLogin | undefined
   tem: (permissao: string) => boolean
+  sankhyaAtivo: boolean
   entrarComGoogle: (credential: string) => Promise<void>
   entrarDesenvolvimento: (email: string) => Promise<void>
   sair: () => Promise<void>
@@ -48,6 +50,7 @@ export function ProvedorAuth({ children }: { children: ReactNode }) {
     carregando: config.isLoading || eu.isLoading,
     config: config.data,
     tem: (p) => !!eu.data?.permissoes.includes(p),
+    sankhyaAtivo: !!config.data?.sankhyaAtivo,
     entrarComGoogle: async (credential) => aposLogin(await enviar<Eu>('/auth/google/', { credential })),
     entrarDesenvolvimento: async (email) => aposLogin(await enviar<Eu>('/auth/dev-login/', { email })),
     sair: async () => {

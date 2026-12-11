@@ -129,6 +129,9 @@ export interface PedidoDetalhe extends PedidoLista {
   atualizado_por_nome: string | null
   criticidade: string
   criticidade_manual: string
+  empresa: string | null
+  centro_custo: string | null
+  condicao_pagamento: string | null
 }
 
 export interface Top {

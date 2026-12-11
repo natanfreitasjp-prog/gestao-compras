@@ -5,10 +5,11 @@ import { MODULOS } from '../modulos'
 import Sino from './Sino'
 
 export default function Layout() {
-  const { usuario, tem, sair } = useAuth()
+  const { usuario, tem, sair, sankhyaAtivo } = useAuth()
   const [aberto, setAberto] = useState(false)
   const navegar = useNavigate()
-  const visiveis = MODULOS.filter((m) => tem(m.permissao))
+  // Com a integração desligada (modo manual), a tela do Sankhya sai do menu.
+  const visiveis = MODULOS.filter((m) => tem(m.permissao) && (m.chave !== 'sankhya' || sankhyaAtivo))
 
   return (
     <div className="min-h-screen md:flex">

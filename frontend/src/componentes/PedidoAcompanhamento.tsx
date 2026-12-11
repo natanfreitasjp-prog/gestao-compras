@@ -157,7 +157,7 @@ export function ItensComRecebimento({ p, podeReceber }: { p: Pedido; podeReceber
         <thead className="text-xs uppercase text-slate-500">
           <tr>
             <th className="py-1 pr-3">#</th><th className="py-1 pr-3">Produto</th><th className="py-1 pr-3 text-right">Pedida</th>
-            <th className="py-1 pr-3 text-right" title="Atendido no Sankhya (NF lançada)">Atendida ERP</th>
+            <th className="py-1 pr-3 text-right" title="Quantidade já coberta por nota fiscal lançada">{p.origem === 'MANUAL' ? 'Em NF' : 'Atendida ERP'}</th>
             <th className="py-1 pr-3 text-right" title="Recebimento físico registrado aqui">Recebida</th>
             <th className="py-1 pr-3 text-right">Saldo</th><th className="py-1 pr-3 text-right">Unitário</th>
             <th className="py-1 pr-3">Previsão</th><th className="py-1">Situação</th>

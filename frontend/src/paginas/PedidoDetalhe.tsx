@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, enviar, type Paginado } from '../api'
 import { useAuth } from '../auth'
 import { Conferencia, Criticidade, DirecionarTarefa, Followups, ItensComRecebimento } from '../componentes/PedidoAcompanhamento'
+import { AprovacaoManual, LancarNota } from '../componentes/PedidoManual'
 import PedidoSankhya from '../componentes/PedidoSankhya'
 import { Botao, Campo, Cartao, classeInput, dataHora, Selo, Titulo } from '../componentes/ui'
 import { FLUXOS } from '../fluxos'
@@ -31,6 +32,9 @@ export default function PedidoDetalhe() {
 
   if (isLoading || !p) return <p className="text-sm text-slate-500">Carregando…</p>
   const podeEditar = tem('pedidos.editar') && (p.comprador === usuario?.id || tem('pedidos.ver_todos'))
+  const manual = p.origem === 'MANUAL'
+  const erp = !manual
+  const abas = manual ? (['itens', 'conferencia', 'historico'] as const) : (['itens', 'conferencia', 'sankhya', 'historico'] as const)
   const atualizado = (novo: Pedido) => {
     qc.setQueryData(['pedido', id], novo)
     qc.invalidateQueries({ queryKey: ['auditoria', 'pedidocompra', id] })
@@ -44,7 +48,10 @@ export default function PedidoDetalhe() {
         <Titulo sub={`${p.fornecedor_nome ?? 'Fornecedor não identificado'} · ${p.projeto_nome ?? 'sem obra'} · ${FLUXOS[p.fluxo] ?? ''}`}>
           Pedido {p.numero} {p.exemplo && <Selo cor="azul">EXEMPLO</Selo>}
         </Titulo>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {manual && podeEditar && p.status_aprovacao === 'AGUARDANDO' && !p.itens.some((i) => Number(i.quantidade_atendida) > 0) && (
+            <Link to={`/pedidos/${p.id}/editar`} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700 hover:bg-slate-50">Editar pedido</Link>
+          )}
           <SeloStatus mapa={APROVACAO} valor={p.status_aprovacao} />
           <SeloStatus mapa={ENTREGA} valor={p.status_entrega} />
           <SeloStatus mapa={NF} valor={p.status_nf} />
@@ -57,31 +64,31 @@ export default function PedidoDetalhe() {
         <div className="lg:col-span-2">
           <Cartao titulo="Dados do pedido">
             <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
-              <Info rotulo="Nº único (NUNOTA)" erp>{p.codigo_sankhya}</Info>
-              <Info rotulo="TOP" erp>{p.top_codigo}</Info>
-              <Info rotulo="Emissão" erp>{data(p.data_emissao)}</Info>
-              <Info rotulo="Empresa" erp>{p.empresa_nome}</Info>
-              <Info rotulo="Fornecedor" erp>{p.fornecedor_nome} {p.fornecedor_cnpj && <span className="text-slate-500">({p.fornecedor_cnpj})</span>}</Info>
-              <Info rotulo="Obra / projeto" erp>{p.projeto_nome}</Info>
-              <Info rotulo="Centro de custo" erp>{p.centro_custo_nome}</Info>
-              <Info rotulo="Condição de pagamento" erp>{p.condicao_pagamento_nome}</Info>
-              <Info rotulo="Valor total" erp>{moeda(p.valor_total)}</Info>
-              <Info rotulo="Previsão de entrega" erp>{data(p.data_prevista_erp)}</Info>
-              <Info rotulo="Aprovado em" erp>{dataHora(p.data_aprovacao)}</Info>
+              {erp ? <Info rotulo="Nº único (NUNOTA)" erp={erp}>{p.codigo_sankhya}</Info> : <Info rotulo="Origem">Cadastrado no sistema</Info>}
+              {erp && <Info rotulo="TOP" erp={erp}>{p.top_codigo}</Info>}
+              <Info rotulo="Emissão" erp={erp}>{data(p.data_emissao)}</Info>
+              <Info rotulo="Empresa" erp={erp}>{p.empresa_nome}</Info>
+              <Info rotulo="Fornecedor" erp={erp}>{p.fornecedor_nome} {p.fornecedor_cnpj && <span className="text-slate-500">({p.fornecedor_cnpj})</span>}</Info>
+              <Info rotulo="Obra / projeto" erp={erp}>{p.projeto_nome}</Info>
+              <Info rotulo="Centro de custo" erp={erp}>{p.centro_custo_nome}</Info>
+              <Info rotulo="Condição de pagamento" erp={erp}>{p.condicao_pagamento_nome}</Info>
+              <Info rotulo="Valor total" erp={erp}>{moeda(p.valor_total)}</Info>
+              <Info rotulo="Previsão de entrega" erp={erp}>{data(p.data_prevista_erp)}</Info>
+              <Info rotulo="Aprovado em" erp={erp}>{dataHora(p.data_aprovacao)}</Info>
               <Info rotulo="Entregue em">{data(p.data_entrega_efetiva)}</Info>
               <Info rotulo="Comprador">
-                {p.comprador_nome ?? <span className="text-orange-600">Não vinculado (cód. Sankhya {p.codigo_comprador_sankhya || '—'})</span>}
+                {p.comprador_nome ?? <span className="text-orange-600">{manual ? 'Sem comprador' : `Não vinculado (cód. Sankhya ${p.codigo_comprador_sankhya || '—'})`}</span>}
                 {p.comprador_definido_manualmente && <span className="ml-1 text-xs text-slate-500">(definido pelo coordenador)</span>}
               </Info>
-              <Info rotulo="Última sincronização">{dataHora(p.sincronizado_em)}</Info>
+              {erp && <Info rotulo="Última sincronização">{dataHora(p.sincronizado_em)}</Info>}
               <Info rotulo="Última atualização">{dataHora(p.atualizado_em)} {p.atualizado_por_nome && `· ${p.atualizado_por_nome}`}</Info>
             </dl>
-            {p.observacoes_erp && <p className="mt-4 rounded bg-slate-50 p-3 text-sm text-slate-700"><strong>Observação do Sankhya:</strong> {p.observacoes_erp}</p>}
+            {p.observacoes_erp && <p className="mt-4 rounded bg-slate-50 p-3 text-sm text-slate-700"><strong>{manual ? 'Observação:' : 'Observação do Sankhya:'}</strong> {p.observacoes_erp}</p>}
           </Cartao>
 
           <div className="mt-4 rounded-lg border border-slate-200 bg-white shadow-sm">
             <div className="flex gap-4 border-b border-slate-100 px-4">
-              {(['itens', 'conferencia', 'sankhya', 'historico'] as const).map((a) => (
+              {abas.map((a) => (
                 <button key={a} onClick={() => setAba(a)} className={`py-3 text-sm ${aba === a ? 'border-b-2 border-marca font-medium text-marca' : 'text-slate-500'}`}>
                   {a === 'itens' ? `Itens (${p.itens.length})` : a === 'conferencia' ? 'Conferência pedido × NF' : a === 'sankhya' ? 'Aprovação e financeiro' : 'Histórico'}
                 </button>
@@ -97,6 +104,8 @@ export default function PedidoDetalhe() {
         </div>
 
         <div className="space-y-4">
+          {manual && tem('pedidos.aprovar') && <AprovacaoManual p={p} onSalvo={atualizado} />}
+          {manual && p.status_aprovacao === 'APROVADO' && tem('entregas.editar') && <LancarNota p={p} onSalvo={atualizado} />}
           <Followups p={p} podeRegistrar={tem('followup.criar') && (p.comprador === usuario?.id || tem('pedidos.ver_todos'))} />
           <Criticidade p={p} podeAlterar={tem('followup.configurar')} />
           <Acompanhamento p={p} podeEditar={podeEditar} onSalvo={atualizado} />

@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from contas.drf import PermissaoPorAcao, requer
+from cadastros.models import CentroCusto, CondicaoPagamento, Empresa, Fornecedor, ProdutoServico, ProjetoObra
 from contas.models import Usuario
 from core import contexto
 
@@ -64,7 +65,7 @@ class PedidoDetalheSerializer(PedidoListaSerializer):
             "itens", "empresa_nome", "centro_custo_nome", "condicao_pagamento_nome", "observacoes_erp",
             "observacoes_internas", "data_aprovacao", "data_entrega_efetiva", "data_lancamento_nf",
             "codigo_comprador_sankhya", "comprador_definido_manualmente", "atualizado_por_nome",
-            "criticidade", "criticidade_manual",
+            "criticidade", "criticidade_manual", "empresa", "centro_custo", "condicao_pagamento",
         ]
 
 
@@ -74,10 +75,52 @@ class AtualizacaoInternaSerializer(serializers.Serializer):
     justificativa = serializers.CharField(required=False, allow_blank=True)
 
 
+class ItemManualSerializer(serializers.Serializer):
+    id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    produto = serializers.PrimaryKeyRelatedField(queryset=ProdutoServico.objects.all(), required=False, allow_null=True)
+    descricao = serializers.CharField(required=False, allow_blank=True, max_length=250)
+    unidade = serializers.CharField(required=False, allow_blank=True, max_length=10)
+    quantidade_pedida = serializers.DecimalField(max_digits=16, decimal_places=4)
+    valor_unitario = serializers.DecimalField(max_digits=16, decimal_places=4, required=False, default=Decimal("0"))
+    previsao_interna = serializers.DateField(required=False, allow_null=True)
+
+
+class PedidoManualSerializer(serializers.Serializer):
+    """Cabeçalho e itens de um pedido digitado à mão."""
+
+    numero = serializers.CharField(required=False, allow_blank=True, max_length=30)
+    empresa = serializers.PrimaryKeyRelatedField(queryset=Empresa.objects.all(), required=False, allow_null=True)
+    fornecedor = serializers.PrimaryKeyRelatedField(queryset=Fornecedor.objects.all(), allow_null=True)
+    projeto = serializers.PrimaryKeyRelatedField(queryset=ProjetoObra.objects.all(), required=False, allow_null=True)
+    centro_custo = serializers.PrimaryKeyRelatedField(queryset=CentroCusto.objects.all(), required=False, allow_null=True)
+    condicao_pagamento = serializers.PrimaryKeyRelatedField(queryset=CondicaoPagamento.objects.all(), required=False,
+                                                            allow_null=True)
+    comprador = serializers.PrimaryKeyRelatedField(queryset=Usuario.objects.filter(is_active=True), required=False,
+                                                   allow_null=True)
+    data_emissao = serializers.DateField(required=False, allow_null=True)
+    data_prevista_erp = serializers.DateField(required=False, allow_null=True)
+    observacoes_erp = serializers.CharField(required=False, allow_blank=True)
+    itens = ItemManualSerializer(many=True)
+
+
+class NotaManualItemSerializer(serializers.Serializer):
+    item = serializers.CharField()
+    quantidade = serializers.DecimalField(max_digits=16, decimal_places=4)
+    valor_unitario = serializers.DecimalField(max_digits=16, decimal_places=4, required=False, allow_null=True)
+
+
+class NotaManualSerializer(serializers.Serializer):
+    numero = serializers.CharField(max_length=30)
+    data_entrada = serializers.DateField()
+    itens = NotaManualItemSerializer(many=True)
+
+
 class PedidoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     permission_classes = [PermissaoPorAcao]
     permissoes_por_acao = {
         "list": "pedidos.ver", "retrieve": "pedidos.ver",
+        "create": "pedidos.criar", "editar_manual": "pedidos.editar", "situacao": "pedidos.aprovar",
+        "lancar_nota": "entregas.editar",
         "atualizar_interno": "pedidos.editar", "reatribuir": "pedidos.atribuir",
         "followups": "followup.ver", "registrar_followup": "followup.criar",
         "recebimentos": "pedidos.ver", "registrar_recebimento": "entregas.editar",
@@ -95,6 +138,55 @@ class PedidoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
 
     def get_serializer_class(self):
         return PedidoDetalheSerializer if self.action != "list" else PedidoListaSerializer
+
+    # ---------- pedido manual (sem o Sankhya) ----------
+    def _dados_manuais(self, request, parcial=False):
+        s = PedidoManualSerializer(data=request.data, partial=parcial)
+        s.is_valid(raise_exception=True)
+        dados = dict(s.validated_data)
+        itens = dados.pop("itens", None)
+        if not request.user.tem_permissao("pedidos.atribuir"):
+            dados.pop("comprador", None)  # só quem distribui escolhe outro comprador
+        return dados, itens
+
+    def create(self, request):
+        """Pedido digitado à mão (origem manual). Começa aguardando aprovação."""
+        from . import manual
+
+        dados, itens = self._dados_manuais(request)
+        pedido = manual.salvar_pedido(dados, itens or [], request.user)
+        return Response(PedidoDetalheSerializer(self.get_queryset().get(pk=pedido.pk)).data, status=201)
+
+    @action(detail=True, methods=["put"], url_path="manual")
+    def editar_manual(self, request, pk=None):
+        """Edita cabeçalho e itens de um pedido manual que ainda aguarda aprovação."""
+        from . import manual
+
+        pedido = self.get_object()
+        self._garantir_responsavel(pedido)
+        dados, itens = self._dados_manuais(request)
+        pedido = manual.salvar_pedido(dados, itens or [], request.user, pedido=pedido)
+        return Response(PedidoDetalheSerializer(self.get_queryset().get(pk=pedido.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def situacao(self, request, pk=None):
+        """Aprovação no próprio sistema: acao = aprovar | reprovar | cancelar | reabrir."""
+        from . import manual
+
+        pedido = manual.mudar_situacao(self.get_object(), request.data.get("acao", ""), request.data.get("motivo", ""))
+        return Response(PedidoDetalheSerializer(self.get_queryset().get(pk=pedido.pk)).data)
+
+    @action(detail=True, methods=["post"], url_path="notas")
+    def lancar_nota(self, request, pk=None):
+        """Nota fiscal de entrada digitada à mão, com a quantidade recebida em cada item."""
+        from . import manual
+
+        pedido = self.get_object()
+        s = NotaManualSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        v = s.validated_data
+        manual.lancar_nota(pedido, v["numero"], v["data_entrada"], v["itens"], request.user)
+        return Response(PedidoDetalheSerializer(self.get_queryset().get(pk=pedido.pk)).data, status=201)
 
     @action(detail=True, methods=["patch"], url_path="interno")
     def atualizar_interno(self, request, pk=None):

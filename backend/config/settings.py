@@ -173,6 +173,9 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 
 # --- Integração Sankhya (somente leitura) ---
+# Desligada por padrão: o sistema funciona só com cadastro manual. Com SANKHYA_ATIVO=true as
+# importações agendadas voltam a rodar e a tela "Integração Sankhya" aparece no menu.
+SANKHYA_ATIVO = env.bool("SANKHYA_ATIVO", default=False)
 SANKHYA_ENV = env("SANKHYA_ENV")  # "sandbox" ou "producao"
 SANKHYA_CLIENT_ID = env("SANKHYA_CLIENT_ID", default="")
 SANKHYA_CLIENT_SECRET = env("SANKHYA_CLIENT_SECRET", default="")

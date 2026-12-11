@@ -26,6 +26,8 @@ import Tarefas from './paginas/Tarefas'
 import PedidoDetalhe from './paginas/PedidoDetalhe'
 import Pedidos from './paginas/Pedidos'
 import Produtos from './paginas/Produtos'
+import Cadastros from './paginas/Cadastros'
+import PedidoForm from './paginas/PedidoForm'
 import Usuarios from './paginas/Usuarios'
 
 export default function App() {
@@ -38,7 +40,10 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={tem('dashboard.ver') ? <Dashboard /> : <Inicio />} />
         {tem('pedidos.ver') && <Route path="pedidos" element={<Pedidos />} />}
+        {tem('pedidos.criar') && <Route path="pedidos/novo" element={<PedidoForm />} />}
         {tem('pedidos.ver') && <Route path="pedidos/:id" element={<PedidoDetalhe />} />}
+        {tem('pedidos.editar') && <Route path="pedidos/:id/editar" element={<PedidoForm />} />}
+        {tem('cadastros.ver') && <Route path="cadastros" element={<Cadastros />} />}
         {tem('pedidos.ver') && <Route path="produtos" element={<Produtos />} />}
         {tem('followup.ver') && <Route path="followup" element={<MinhaFila />} />}
         {tem('followup.configurar') && <Route path="followup/regras" element={<Regras />} />}

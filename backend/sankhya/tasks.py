@@ -10,17 +10,30 @@ def testar_conexao_agendada():
     return {"situacao": ex.situacao, "mensagem": ex.mensagem}
 
 
+DESLIGADA = "integração com o Sankhya desligada (SANKHYA_ATIVO=false)"
+
+
+def _ativo():
+    from django.conf import settings
+
+    return settings.SANKHYA_ATIVO
+
+
 def _resumo(execucoes):
     return [{"entidade": e.entidade, "situacao": e.situacao, "lidos": e.lidos, "erros": e.erros} for e in execucoes]
 
 
 @shared_task(name="sankhya.importar_cadastros")
 def importar_cadastros():
+    if not _ativo():
+        return DESLIGADA
     return _resumo(importacao.importar_varios(importacao.CADASTROS))
 
 
 @shared_task(name="sankhya.importar_pedidos")
 def importar_pedidos():
+    if not _ativo():
+        return DESLIGADA
     return _resumo(importacao.importar_varios(["pedidos", "notas_entrada", "requisicoes"]))
 
 
@@ -38,6 +51,8 @@ def importar_manual(nomes, usuario_id=None, completo=False):
 def importar_financeiro():
     from django.conf import settings
 
+    if not _ativo():
+        return DESLIGADA
     if not settings.SANKHYA_LER_FINANCEIRO:
         return "leitura do financeiro desligada"
     return _resumo(importacao.importar_varios(["financeiro"]))
@@ -49,6 +64,8 @@ def conciliar(usuario_id=None):
 
     from . import conciliacao
 
+    if not _ativo():
+        return DESLIGADA
     usuario = Usuario.objects.filter(pk=usuario_id).first() if usuario_id else None
     gatilho = SyncExecucao.Gatilho.MANUAL if usuario else SyncExecucao.Gatilho.AGENDADO
     c = conciliacao.conciliar(gatilho=gatilho, usuario=usuario)

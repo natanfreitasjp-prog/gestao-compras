@@ -87,6 +87,24 @@ Para criar o `GOOGLE_CLIENT_ID`: Google Cloud Console > APIs e serviços >
 Credenciais > Criar credenciais > ID do cliente OAuth > Aplicativo da Web, com
 origem autorizada `http://localhost:5173` (e o domínio de produção depois).
 
+## Modo manual (sem Sankhya)
+
+Por padrão a integração fica desligada (`SANKHYA_ATIVO=false`): nenhuma importação roda e a tela
+"Integração Sankhya" sai do menu. Tudo é cadastrado no sistema:
+
+- **Cadastros básicos** (`/cadastros`): obras, empresas, centros de custo e condições de pagamento
+  (`/api/obras/`, `/api/empresas/`, `/api/centros-custo/`, `/api/condicoes-pagamento/`). Não há exclusão: desative.
+- **Produtos** (`/produtos`) e **fornecedores** (Vendor List): botão de novo e edição.
+- **Pedidos** (`/pedidos/novo`): cabeçalho e itens (`POST /api/pedidos/`). O pedido começa aguardando
+  aprovação e pode ser editado até ser aprovado (`PUT /api/pedidos/<id>/manual/`). Quem tem `pedidos.aprovar`
+  aprova, reprova, cancela ou reabre (`POST /api/pedidos/<id>/situacao/`). Depois de aprovado, a nota fiscal
+  é lançada com a quantidade de cada item (`POST /api/pedidos/<id>/notas/`), o que atualiza entrega, NF,
+  conferência e criticidade.
+- Registros que vieram do Sankhya continuam com os campos do ERP bloqueados.
+
+Permissões novas: `cadastros.ver/criar/editar` (coordenador e comprador) e `pedidos.criar` (comprador),
+acrescentadas aos perfis padrão pela migração `contas/0003`.
+
 ## Integração Sankhya
 
 Somente leitura. O cliente (`backend/sankhya/cliente.py`) só aceita serviços de

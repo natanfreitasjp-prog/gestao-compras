@@ -1,4 +1,4 @@
-# Onde paramos (10/12/2026)
+# Onde paramos (11/12/2026)
 
 ## Fases
 - [x] **Fase 0**: estrutura, login Google, perfis e permissões, auditoria, cliente Sankhya (PR 1, na main)
@@ -7,13 +7,16 @@
 - [x] **Fase 3**: Vendor List, homologação, documentos, captação e metas (PR 4, na main)
 - [x] **Fase 4**: requisições, contratos e locações, entregas, calendário, rotinas recorrentes (PR 5, na main)
 - [x] **Fase 5**: indicadores, ranking, metas, 13 relatórios Excel/PDF (PR 6, na main)
-- [ ] **Fase 6**: liberações e financeiro do Sankhya, reimportação de um pedido, conciliação noturna,
-  monitoramento com avisos, imagem de produção e guia de implantação (DEPLOY.md).
-  Código pronto e **em revisão** (branch `fase-6-sankhya`, base `main`).
-  Falta a virada: implantar no Google Cloud com as credenciais de produção e
-  uma semana de sincronização sem divergências.
+- [x] **Fase 6**: liberações e financeiro do Sankhya, reimportação de um pedido, conciliação noturna,
+  monitoramento com avisos, imagem de produção e guia de implantação (DEPLOY.md) (PR 7, na main).
+- [x] **Codespaces**: o sistema roda no navegador pelo GitHub Codespaces (PRs 8 a 13), com
+  `./criar-coordenador` e `./carregar-dados-teste`.
+- [ ] **Modo manual (sem Sankhya)**: integração desligada (`SANKHYA_ATIVO=false`), cadastros básicos,
+  produtos e pedidos digitados à mão, com aprovação e nota fiscal no próprio sistema. Em revisão.
 
 ## Decisões registradas
+- **Por enquanto sem Sankhya** (11/12/2026): tudo é cadastrado à mão. A integração continua no código e
+  volta com `SANKHYA_ATIVO=true`; até lá não roda nenhuma importação.
 - **Requisições "da obra" do comprador**: mantida a regra atual. O comprador vê as requisições atribuídas
   a ele e as das obras em que é comprador de algum pedido.
 - **Nota de desempenho**: pesos padrão follow-ups em dia 25, tarefas no prazo 20, qualidade do follow-up 15,
@@ -30,6 +33,6 @@
   de produção do Sankhya no Secret Manager, e o administrador do Workspace autorizar o login.
 
 ## Para retomar
-1. Revisar o PR da Fase 6. Se estiver de acordo, juntar na main.
-2. Testar no sandbox com as credenciais reais (`python manage.py verificar_implantacao --sankhya`).
+1. Revisar o PR do modo manual e testar no Codespace (git pull e reiniciar o iniciar.sh).
+2. Quando for usar o Sankhya: `SANKHYA_ATIVO=true` e testar no sandbox com as credenciais reais (`python manage.py verificar_implantacao --sankhya`).
 3. Criar o ambiente no Google Cloud e fazer a virada (DEPLOY.md, seção 7).

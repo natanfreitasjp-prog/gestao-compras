@@ -109,7 +109,7 @@ function NovoFornecedor() {
   const campo = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   return (
     <div className="mb-4">
-      <Cartao titulo="Novo fornecedor (ainda não cadastrado no Sankhya)">
+      <Cartao titulo="Novo fornecedor">
         <form className="grid gap-3 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); criar.mutate() }}>
           <div className="md:col-span-2"><Campo rotulo="Razão social"><input required className={classeInput} value={f.razao_social} onChange={campo('razao_social')} /></Campo></div>
           <Campo rotulo="Nome fantasia"><input className={classeInput} value={f.nome_fantasia} onChange={campo('nome_fantasia')} /></Campo>
