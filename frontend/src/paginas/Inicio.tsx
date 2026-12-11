@@ -3,7 +3,7 @@ import { useAuth } from '../auth'
 import { Cartao, Titulo } from '../componentes/ui'
 
 export default function Inicio() {
-  const { usuario, tem } = useAuth()
+  const { usuario, tem, sankhyaAtivo } = useAuth()
   return (
     <>
       <Titulo sub="Os indicadores de pedidos aparecem aqui a partir da Fase 1, com os dados importados do Sankhya.">
@@ -20,7 +20,7 @@ export default function Inicio() {
         </Cartao>
         <Cartao titulo="Próximos passos">
           <ul className="space-y-2 text-sm">
-            {tem('sankhya.ver') && (
+            {tem('sankhya.ver') && sankhyaAtivo && (
               <li>
                 <Link className="text-marca hover:underline" to="/integracao">Testar a conexão com o Sankhya</Link>
               </li>

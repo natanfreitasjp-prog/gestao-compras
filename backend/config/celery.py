@@ -9,6 +9,11 @@ app = Celery("compras")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
+# Rotinas que leem o Sankhya: só entram na agenda com SANKHYA_ATIVO=true.
+ROTINAS_SANKHYA = {
+    "sankhya-importar-cadastros", "sankhya-importar-pedidos", "sankhya-importar-financeiro", "sankhya-conciliar",
+}
+
 # Rotinas agendadas (horário de Brasília).
 app.conf.beat_schedule = {
     # Cadastros (empresas, obras, centros de custo, fornecedores, produtos): a cada hora.
@@ -59,3 +64,14 @@ app.conf.beat_schedule = {
         "schedule": crontab(minute=0, hour=1, day_of_week="1"),
     },
 }
+
+
+def _sankhya_ativo():
+    from django.conf import settings
+
+    return settings.SANKHYA_ATIVO
+
+
+if not _sankhya_ativo():
+    for _nome in ROTINAS_SANKHYA:
+        app.conf.beat_schedule.pop(_nome, None)

@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, type Paginado } from '../api'
+import { useAuth } from '../auth'
 import { Botao, Cartao, classeInput, Selo, Titulo } from '../componentes/ui'
 import { FLUXOS } from '../fluxos'
 import { APROVACAO, data, ENTREGA, moeda, NF, SeloPrazo, SeloStatus } from '../status'
@@ -16,6 +17,7 @@ const SITUACOES: Record<string, string> = {
 
 export default function Pedidos() {
   const [params, setParams] = useSearchParams()
+  const { tem } = useAuth()
   const pagina = Number(params.get('page') ?? 1)
   const qs = params.toString()
   const { data: d, isFetching } = useQuery({
@@ -44,9 +46,12 @@ export default function Pedidos() {
 
   return (
     <>
-      <Titulo sub="Pedidos importados do Sankhya. Dados do ERP não são editáveis; follow-up e previsão interna ficam no sistema.">
-        Pedidos de compra
-      </Titulo>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <Titulo sub="Pedidos cadastrados no sistema (e os do Sankhya, quando a integração estiver ligada).">
+          Pedidos de compra
+        </Titulo>
+        {tem('pedidos.criar') && <Link to="/pedidos/novo" className="rounded-md bg-marca px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800">Novo pedido</Link>}
+      </div>
       <Cartao>
         <div className="mb-3 flex flex-wrap gap-2">
           <input

@@ -13,6 +13,7 @@ export interface Modulo {
 export const MODULOS: Modulo[] = [
   { chave: 'dashboard', titulo: 'Dashboard gerencial', caminho: '/', permissao: 'dashboard.ver', fase: 1, pronto: true },
   { chave: 'pedidos', titulo: 'Pedidos de compra', caminho: '/pedidos', permissao: 'pedidos.ver', fase: 1, pronto: true },
+  { chave: 'cadastros', titulo: 'Cadastros básicos', caminho: '/cadastros', permissao: 'cadastros.ver', fase: 6, pronto: true },
   { chave: 'produtos', titulo: 'Catálogo de produtos', caminho: '/produtos', permissao: 'pedidos.ver', fase: 1, pronto: true },
   { chave: 'followup', titulo: 'Minha fila (follow-up)', caminho: '/followup', permissao: 'followup.ver', fase: 2, pronto: true },
   { chave: 'requisicoes', titulo: 'Requisições de compra', caminho: '/requisicoes', permissao: 'requisicoes.ver', fase: 4, pronto: true },

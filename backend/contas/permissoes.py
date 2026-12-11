@@ -8,6 +8,7 @@ criados automaticamente (migração 0002).
 MODULOS = {
     "dashboard": "Dashboard gerencial",
     "pedidos": "Pedidos de compra",
+    "cadastros": "Cadastros básicos (empresas, obras, centros de custo, condições, produtos)",
     "followup": "Follow-up de pedidos",
     "requisicoes": "Requisições de compra",
     "fornecedores": "Vendor List e homologação",
@@ -49,7 +50,8 @@ PERFIS_PADRAO = {
         "permissoes": sorted(
             [
                 "dashboard.ver",
-                "pedidos.ver", "pedidos.editar", "pedidos.exportar",
+                "pedidos.ver", "pedidos.criar", "pedidos.editar", "pedidos.exportar",
+                "cadastros.ver", "cadastros.criar", "cadastros.editar",
                 "followup.ver", "followup.criar",
                 "requisicoes.ver",
                 "fornecedores.ver", "fornecedores.criar", "fornecedores.editar",
