@@ -9,6 +9,8 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // Endereços encaminhados do GitHub Codespaces (https://<nome>-5173.app.github.dev).
+    allowedHosts: ['.app.github.dev'],
     // Em desenvolvimento, o front chama a API pelo mesmo endereço (cookies de sessão).
     proxy: { '/api': API, '/admin': API, '/static': API },
   },

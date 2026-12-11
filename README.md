@@ -35,6 +35,12 @@ frontend/
 
 ## Como rodar localmente
 
+### No navegador, sem instalar nada (GitHub Codespaces)
+
+[![Abrir no GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/natanfreitasjp-prog/gestao-compras?quickstart=1)
+
+Banco, Redis, API, rotinas e telas sobem sozinhos. Passo a passo em [CODESPACES.md](CODESPACES.md).
+
 ### Opção 1: Docker (recomendado)
 
 1. Instale o Docker Desktop.

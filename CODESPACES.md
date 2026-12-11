@@ -1,0 +1,48 @@
+# Usar o sistema no navegador (GitHub Codespaces)
+
+O sistema roda num computador do GitHub e abre numa aba do navegador. Você não
+precisa instalar nada. A conta pessoal do GitHub tem uma cota gratuita de horas
+por mês, e o Codespace desliga sozinho depois de 30 minutos sem uso.
+
+## 1. Abrir
+
+1. Entre em https://github.com/natanfreitasjp-prog/gestao-compras
+2. Clique no botão verde **Code**, na aba **Codespaces**, e depois em **Create codespace on main**.
+3. Espere. Na primeira vez leva uns 5 a 10 minutos. Quando estiver pronto, a tela do
+   sistema abre sozinha numa nova aba. Se não abrir, clique na aba **PORTS**, na
+   parte de baixo, e no ícone de globo da linha **Sistema de Compras (5173)**.
+
+Nas próximas vezes, entre em https://github.com/codespaces e clique no Codespace que já existe.
+Ele volta com os dados que você deixou.
+
+## 2. Criar o coordenador (só na primeira vez)
+
+1. Na parte de baixo da tela, ao lado de **TERMINAL**, clique no **+** para abrir um terminal novo.
+2. Digite, trocando pelo seu e-mail, e aperte Enter:
+
+   ```
+   ./criar-coordenador seu.email@empresa.com.br
+   ```
+
+3. Na aba do sistema, digite o mesmo e-mail e entre.
+
+## 3. Colocar as chaves do Sankhya (sandbox)
+
+As chaves ficam guardadas no próprio GitHub, criptografadas. Elas nunca vão para o
+código nem para o chat.
+
+1. Entre em https://github.com/settings/codespaces e, em **Codespaces secrets**,
+   clique em **New secret**.
+2. Crie os três segredos abaixo, um de cada vez. Em **Repository access**, escolha `gestao-compras`.
+   - `SANKHYA_CLIENT_ID`
+   - `SANKHYA_CLIENT_SECRET`
+   - `SANKHYA_X_TOKEN`
+3. Volte ao Codespace. Vai aparecer um aviso para recarregar. Se não aparecer,
+   feche a aba e abra o Codespace de novo pelo https://github.com/codespaces.
+4. No sistema, abra **Integração Sankhya** e clique em **Testar conexão agora**.
+
+## Se algo der errado
+
+- A tela não abre: confira se o terminal onde o sistema subiu está aberto e mostra
+  "Sistema de Compras: https://...". Se não, digite `bash .devcontainer/iniciar.sh`.
+- Os registros técnicos ficam em `/tmp/compras/` (api.log, worker.log, beat.log).
