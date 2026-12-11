@@ -5,8 +5,9 @@ if [ -z "$1" ]; then
   exit 1
 fi
 if ! python -c "import django" 2>/dev/null; then
-  echo "O ambiente do sistema não foi montado neste Codespace."
-  echo "Apague este Codespace em https://github.com/codespaces e crie um novo (veja CODESPACES.md)."
+  echo "O sistema ainda não foi instalado neste Codespace."
+  echo "Rode primeiro:  bash .devcontainer/iniciar.sh"
+  echo "e, quando aparecer o endereço do sistema, rode este comando de novo num terminal novo (+)."
   exit 1
 fi
 cd "$(dirname "$0")/backend" && python manage.py criar_coordenador "$1"
