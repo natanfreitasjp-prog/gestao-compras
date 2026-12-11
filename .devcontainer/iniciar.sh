@@ -22,7 +22,7 @@ fi
 mkdir -p /tmp/compras
 bash .devcontainer/servicos.sh
 # Se a instalação ainda não terminou (ou falhou), faz agora.
-python -c "import django" 2>/dev/null || bash .devcontainer/preparar.sh
+python -c "import django" 2>/dev/null || bash .devcontainer/preparar.sh || { echo "ERRO na instalação. Mande um print desta tela."; exit 1; }
 cd backend
 python manage.py migrate --noinput
 

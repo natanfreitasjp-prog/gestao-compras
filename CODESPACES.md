@@ -43,8 +43,9 @@ código nem para o chat.
 
 ## Se algo der errado
 
-- Apareceu "No module named 'django'" ou um aviso de "recovery mode": o ambiente
-  não foi montado. Em https://github.com/codespaces, clique nos **três pontinhos**
+- Apareceu "O sistema ainda não foi instalado": rode `bash .devcontainer/iniciar.sh`
+  e espere aparecer o endereço do sistema.
+- Apareceu um aviso de "recovery mode": o ambiente não foi montado. Em https://github.com/codespaces, clique nos **três pontinhos**
   do Codespace, em **Delete**, e crie um novo pelo botão **Code**.
 
 - A tela não abre: confira se o terminal onde o sistema subiu está aberto e mostra
