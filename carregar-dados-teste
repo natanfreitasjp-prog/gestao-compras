@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Preenche o banco do Codespace com dados de TESTE (marcados como EXEMPLO), para ver
+# painéis, indicadores e relatórios com números. Uso: ./carregar-dados-teste
+# Só funciona com DEBUG=true (Codespace/teste); nunca em produção.
+cd "$(dirname "$0")"
+if ! python -c "import django" 2>/dev/null; then
+  echo "As bibliotecas do sistema não estão instaladas neste Codespace."
+  echo "Apague este Codespace e crie um novo (veja CODESPACES.md)."
+  exit 1
+fi
+echo ">>> Ligando o banco..."
+bash .devcontainer/servicos.sh || { echo "ERRO: o banco não ligou. Mande um print desta tela."; exit 1; }
+cd backend
+mkdir -p /tmp/compras
+echo ">>> Atualizando o banco..."
+if ! python manage.py migrate --noinput > /tmp/compras/migrate.log 2>&1; then
+  tail -20 /tmp/compras/migrate.log
+  echo "ERRO: a atualização do banco falhou. Mande um print desta tela."
+  exit 1
+fi
+echo ">>> Criando os dados de teste (pode levar até 1 minuto)..."
+if ! python manage.py carregar_exemplo --pedidos "${1:-80}"; then
+  echo "ERRO: não foi possível criar os dados de teste. Mande um print desta tela."
+  exit 1
+fi
+echo ""
+echo "Pronto! Atualize a página do sistema (F5) para ver os números."
+echo "Tudo o que foi criado aparece com o nome EXEMPLO."

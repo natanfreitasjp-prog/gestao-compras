@@ -26,6 +26,20 @@ Ele volta com os dados que você deixou.
 
 3. Na aba do sistema, digite o mesmo e-mail e entre.
 
+## Dados de teste (opcional)
+
+Para ver painéis, indicadores e relatórios com números antes de cadastrar os dados reais,
+abra um terminal novo (+) e rode:
+
+```
+./carregar-dados-teste
+```
+
+Depois atualize a página do sistema (F5). Tudo o que esse comando cria tem o nome
+**EXEMPLO** (compradores João, Maria e Carlos, fornecedores, obras, pedidos, tarefas,
+contratos e metas). Pode rodar de novo sem duplicar. Para começar do zero, sem os dados
+de teste, apague o Codespace e crie um novo.
+
 ## 3. Colocar as chaves do Sankhya (sandbox)
 
 As chaves ficam guardadas no próprio GitHub, criptografadas. Elas nunca vão para o
