@@ -1,21 +1,39 @@
 {
   "name": "Gestão de Compras",
-  "build": { "dockerfile": "Dockerfile", "context": ".." },
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
   "features": {
-    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
   },
   "containerEnv": {
     "DATABASE_URL": "postgres://compras:compras@localhost:5432/compras",
     "REDIS_URL": "redis://localhost:6379/0"
   },
-  "forwardPorts": [5173],
+  "forwardPorts": [
+    5173
+  ],
   "portsAttributes": {
-    "5173": { "label": "Sistema de Compras", "onAutoForward": "openBrowser" },
-    "8000": { "label": "API (interna)", "onAutoForward": "silent" }
+    "5173": {
+      "label": "Sistema de Compras",
+      "onAutoForward": "openBrowser"
+    },
+    "8000": {
+      "label": "API (interna)",
+      "onAutoForward": "silent"
+    }
   },
   "postCreateCommand": "bash .devcontainer/preparar.sh",
+  "postStartCommand": "bash .devcontainer/servicos.sh",
   "postAttachCommand": "bash .devcontainer/iniciar.sh",
   "customizations": {
-    "codespaces": { "openFiles": ["CODESPACES.md"] }
+    "codespaces": {
+      "openFiles": [
+        "CODESPACES.md"
+      ]
+    }
   }
 }
