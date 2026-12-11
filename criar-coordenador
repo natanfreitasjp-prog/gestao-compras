@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
 # Atalho para o Codespace: ./criar-coordenador seu.email@empresa.com.br
+cd "$(dirname "$0")"
 if [ -z "$1" ]; then
   echo "Use: ./criar-coordenador seu.email@empresa.com.br"
   exit 1
 fi
 if ! python -c "import django" 2>/dev/null; then
-  echo "O sistema ainda não foi instalado neste Codespace."
-  echo "Rode primeiro:  bash .devcontainer/iniciar.sh"
-  echo "e, quando aparecer o endereço do sistema, rode este comando de novo num terminal novo (+)."
+  echo "As bibliotecas do sistema não estão instaladas neste Codespace."
+  echo "Apague este Codespace e crie um novo (veja CODESPACES.md)."
   exit 1
 fi
-cd "$(dirname "$0")/backend" && python manage.py criar_coordenador "$1"
+echo ">>> Ligando o banco..."
+if ! bash .devcontainer/servicos.sh; then
+  echo "ERRO: o banco não ligou. Mande um print desta tela."
+  exit 1
+fi
+cd backend
+echo ">>> Atualizando o banco..."
+mkdir -p /tmp/compras
+if ! python manage.py migrate --noinput > /tmp/compras/migrate.log 2>&1; then
+  tail -20 /tmp/compras/migrate.log
+  echo "ERRO: a atualização do banco falhou. Mande um print desta tela."
+  exit 1
+fi
+python manage.py criar_coordenador "$1"
