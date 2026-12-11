@@ -52,6 +52,7 @@ def csrf(request):
             "csrfToken": get_token(request),
             "googleClientId": settings.GOOGLE_CLIENT_ID,
             "loginDesenvolvimento": settings.DEBUG and settings.LOGIN_DESENVOLVIMENTO,
+            "ambienteTeste": settings.AMBIENTE_TESTE,
         }
     )
 

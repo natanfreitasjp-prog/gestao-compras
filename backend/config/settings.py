@@ -22,6 +22,9 @@ environ.Env.read_env(BASE_DIR.parent / ".env")
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-inseguro-troque-em-producao")
 DEBUG = env("DEBUG")
+# Base de TESTES: instância separada (banco próprio) para dados fictícios. Mostra a faixa "TESTE"
+# nas telas e é a única onde os dados de exemplo podem ser carregados.
+AMBIENTE_TESTE = env.bool("AMBIENTE_TESTE", default=False)
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
 INSTALLED_APPS = [
@@ -145,6 +148,8 @@ SESSION_COOKIE_AGE = 60 * 60 * 10  # 10 horas (um dia de trabalho)
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
+# Sessão própria na base de testes (no mesmo computador as duas telas não se confundem).
+SESSION_COOKIE_NAME = "sessionid_teste" if AMBIENTE_TESTE else "sessionid"
 CSRF_COOKIE_SECURE = not DEBUG
 
 if not DEBUG:

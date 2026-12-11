@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Preenche o banco do Codespace com dados de TESTE (marcados como EXEMPLO), para ver
-# painéis, indicadores e relatórios com números. Uso: ./carregar-dados-teste
-# Só funciona com DEBUG=true (Codespace/teste); nunca em produção.
+# Preenche a base de TESTES (separada da real) com dados fictícios marcados como EXEMPLO, para ver
+# painéis, indicadores e relatórios com números. A base real não é tocada. Uso: ./carregar-dados-teste
 cd "$(dirname "$0")"
 if ! python -c "import django" 2>/dev/null; then
   echo "As bibliotecas do sistema não estão instaladas neste Codespace."
@@ -10,19 +9,19 @@ if ! python -c "import django" 2>/dev/null; then
 fi
 echo ">>> Ligando o banco..."
 bash .devcontainer/servicos.sh || { echo "ERRO: o banco não ligou. Mande um print desta tela."; exit 1; }
-cd backend
 mkdir -p /tmp/compras
-echo ">>> Atualizando o banco..."
-if ! python manage.py migrate --noinput > /tmp/compras/migrate.log 2>&1; then
-  tail -20 /tmp/compras/migrate.log
-  echo "ERRO: a atualização do banco falhou. Mande um print desta tela."
+echo ">>> Atualizando a base de testes..."
+if ! ( cd backend && source ../.devcontainer/ambiente-teste.sh && python manage.py migrate --noinput ) > /tmp/compras/migrate-teste.log 2>&1; then
+  tail -20 /tmp/compras/migrate-teste.log
+  echo "ERRO: a atualização da base de testes falhou. Mande um print desta tela."
   exit 1
 fi
+bash .devcontainer/copiar-coordenadores.sh
 echo ">>> Criando os dados de teste (pode levar até 1 minuto)..."
-if ! python manage.py carregar_exemplo --pedidos "${1:-80}"; then
+if ! ( cd backend && source ../.devcontainer/ambiente-teste.sh && python manage.py carregar_exemplo --pedidos "${1:-80}" ); then
   echo "ERRO: não foi possível criar os dados de teste. Mande um print desta tela."
   exit 1
 fi
 echo ""
-echo "Pronto! Atualize a página do sistema (F5) para ver os números."
-echo "Tudo o que foi criado aparece com o nome EXEMPLO."
+echo "Pronto! Os dados estão só na BASE DE TESTES (o endereço da porta 5174, com a faixa vermelha)."
+echo "A base real continua sem nenhum dado de teste. Para apagar a base de testes: ./apagar-dados-teste"
