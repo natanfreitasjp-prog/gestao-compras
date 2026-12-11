@@ -1,0 +1,21 @@
+{
+  "name": "Gestão de Compras",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/gestao-compras",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": { "label": "Sistema de Compras", "onAutoForward": "openBrowser" },
+    "8000": { "label": "API (interna)", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "bash .devcontainer/preparar.sh",
+  "postAttachCommand": "bash .devcontainer/iniciar.sh",
+  "customizations": {
+    "codespaces": { "openFiles": ["CODESPACES.md"] },
+    "vscode": { "extensions": ["ms-python.python"] }
+  }
+}

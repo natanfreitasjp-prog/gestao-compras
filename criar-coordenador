@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Atalho para o Codespace: ./criar-coordenador seu.email@empresa.com.br
+if [ -z "$1" ]; then
+  echo "Use: ./criar-coordenador seu.email@empresa.com.br"
+  exit 1
+fi
+cd "$(dirname "$0")/backend" && python manage.py criar_coordenador "$1"
