@@ -43,6 +43,10 @@ código nem para o chat.
 
 ## Se algo der errado
 
+- Apareceu "No module named 'django'" ou um aviso de "recovery mode": o ambiente
+  não foi montado. Em https://github.com/codespaces, clique nos **três pontinhos**
+  do Codespace, em **Delete**, e crie um novo pelo botão **Code**.
+
 - A tela não abre: confira se o terminal onde o sistema subiu está aberto e mostra
   "Sistema de Compras: https://...". Se não, digite `bash .devcontainer/iniciar.sh`.
 - Os registros técnicos ficam em `/tmp/compras/` (api.log, worker.log, beat.log).

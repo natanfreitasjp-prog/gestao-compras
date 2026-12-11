@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sobe API, rotinas (Celery) e telas. Roda sempre que o Codespace é aberto.
-cd /workspaces/gestao-compras
+cd "$(dirname "$0")/.."
 
 # Endereço público (encaminhado) das telas neste Codespace.
 if [ -n "$CODESPACE_NAME" ]; then
@@ -20,8 +20,10 @@ if curl -s -o /dev/null http://localhost:8000/api/saude/; then
 fi
 
 mkdir -p /tmp/compras
+bash .devcontainer/servicos.sh
+# Se a instalação ainda não terminou (ou falhou), faz agora.
+python -c "import django" 2>/dev/null || bash .devcontainer/preparar.sh
 cd backend
-until pg_isready -h db -U compras -q; do echo "Aguardando o banco..."; sleep 2; done
 python manage.py migrate --noinput
 
 nohup python manage.py runserver 0.0.0.0:8000 > /tmp/compras/api.log 2>&1 &
