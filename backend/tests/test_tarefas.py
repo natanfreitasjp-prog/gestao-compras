@@ -98,3 +98,38 @@ def test_tarefa_atrasada_gera_aviso_que_resolve_ao_concluir(api_como, coordenado
     api_como(comprador).post(f"/api/tarefas/{tid}/concluir/")
     a.refresh_from_db()
     assert a.estado == "RESOLVIDO"
+
+
+# ---------------- quadro de tarefas internas (kanban manual) ----------------
+@pytest.mark.django_db
+def test_quadro_move_tarefa_entre_colunas_e_volta_para_nao_iniciada(api_como, coordenador):
+    api = api_como(coordenador)
+    tid = nova(api, [coordenador]).data[0]["id"]
+    for status in ("EM_ANDAMENTO", "AGUARDANDO_TERCEIROS", "NAO_INICIADA"):
+        r = api.post(f"/api/tarefas/{tid}/status/", {"status": status}, format="json")
+        assert r.status_code == 200 and r.data["status"] == status
+    r = api.post(f"/api/tarefas/{tid}/concluir/", {"justificativa": "Fornecedor enviou a proposta"}, format="json")
+    assert r.data["status"] == "CONCLUIDA" and r.data["justificativa_conclusao"] == "Fornecedor enviou a proposta"
+    ids = [t["id"] for t in api.get("/api/tarefas/?situacao=quadro&tamanho=500").data["results"]]
+    assert tid in ids
+
+
+@pytest.mark.django_db
+def test_editar_tarefa_e_resultado_depois_de_concluida(api_como, coordenador):
+    api = api_como(coordenador)
+    tid = nova(api, [coordenador]).data[0]["id"]
+    novo_prazo = (hoje() + timedelta(days=10)).isoformat()
+    r = api.post(f"/api/tarefas/{tid}/editar/", {"titulo": "Revisar contrato", "prazo": novo_prazo}, format="json")
+    assert r.status_code == 200 and r.data["titulo"] == "Revisar contrato" and r.data["prazo"] == novo_prazo
+    ontem = (hoje() - timedelta(days=1)).isoformat()
+    assert api.post(f"/api/tarefas/{tid}/editar/", {"prazo": ontem}, format="json").status_code == 400
+    api.post(f"/api/tarefas/{tid}/concluir/", {"justificativa": "Feito"}, format="json")
+    assert api.post(f"/api/tarefas/{tid}/editar/", {"titulo": "Outro"}, format="json").status_code == 400
+    r = api.post(f"/api/tarefas/{tid}/editar/", {"justificativa_conclusao": "Economia de R$ 2 mil"}, format="json")
+    assert r.status_code == 200 and r.data["justificativa_conclusao"] == "Economia de R$ 2 mil"
+
+
+@pytest.mark.django_db
+def test_so_quem_criou_edita(api_como, coordenador, comprador):
+    tid = nova(api_como(coordenador), [comprador]).data[0]["id"]
+    assert api_como(comprador).post(f"/api/tarefas/{tid}/editar/", {"titulo": "X"}, format="json").status_code == 403

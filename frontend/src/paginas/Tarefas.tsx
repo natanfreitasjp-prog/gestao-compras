@@ -14,24 +14,40 @@ const CATEGORIAS: Record<string, string> = {
   DOCUMENTO: 'Documentação', ADMINISTRATIVA: 'Administrativa', OUTRA: 'Outra',
 }
 
+// Colunas do quadro (kanban). "Aguardando aprovação" só aparece quando há tarefa nela.
+const COLUNAS: { status: string; titulo: string }[] = [
+  { status: 'NAO_INICIADA', titulo: 'A fazer' },
+  { status: 'EM_ANDAMENTO', titulo: 'Em andamento' },
+  { status: 'AGUARDANDO_TERCEIROS', titulo: 'Aguardando terceiros' },
+  { status: 'AGUARDANDO_APROVACAO', titulo: 'Aguardando aprovação' },
+  { status: 'CONCLUIDA', titulo: 'Concluídas (30 dias)' },
+]
+const MOVIVEIS = ['NAO_INICIADA', 'EM_ANDAMENTO', 'AGUARDANDO_TERCEIROS']
+
+const concluidaNoPrazo = (t: Tarefa) => t.status === 'CONCLUIDA' && !!t.concluida_em && t.concluida_em.slice(0, 10) <= t.prazo
+
 export default function Tarefas() {
   const { tem } = useAuth()
   const [params, setParams] = useSearchParams()
+  const [visao, setVisao] = useState<'quadro' | 'lista'>(() => (localStorage.getItem('tarefas.visao') === 'lista' ? 'lista' : 'quadro'))
   const [situacao, setSituacao] = useState('abertas')
   const [responsavel, setResponsavel] = useState('')
   const pedidoInicial = params.get('pedido')
   const [nova, setNova] = useState(!!pedidoInicial)
   const [rotinas, setRotinas] = useState(false)
   const abrir = params.get('abrir')
+  const trocarVisao = (v: 'quadro' | 'lista') => { setVisao(v); localStorage.setItem('tarefas.visao', v) }
   const lista = useQuery({
-    queryKey: ['tarefas', situacao, responsavel],
-    queryFn: () => api<Paginado<Tarefa>>(`/tarefas/?situacao=${situacao}&responsavel=${responsavel}`),
+    queryKey: ['tarefas', visao === 'quadro' ? 'quadro' : situacao, responsavel],
+    queryFn: () => api<Paginado<Tarefa>>(visao === 'quadro'
+      ? `/tarefas/?situacao=quadro&tamanho=500&responsavel=${responsavel}`
+      : `/tarefas/?situacao=${situacao}&responsavel=${responsavel}`),
   })
 
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <Titulo sub="Tarefas direcionadas a cada comprador, com ciência, prazo, evidência e histórico.">Gestão de tarefas</Titulo>
+        <Titulo sub="Quadro de tarefas internas: cadastre cada tarefa, arraste entre as colunas e registre o resultado ao concluir.">Gestão de tarefas</Titulo>
         <div className="flex gap-2">
           <Botao variante="secundario" onClick={() => setRotinas(!rotinas)}>{rotinas ? 'Fechar rotinas' : 'Rotinas recorrentes'}</Botao>
           {tem('tarefas.criar') && <Botao onClick={() => setNova(!nova)}>{nova ? 'Fechar' : 'Nova tarefa'}</Botao>}
@@ -39,8 +55,13 @@ export default function Tarefas() {
       </div>
       {rotinas && <Rotinas />}
       {nova && <NovaTarefa pedido={pedidoInicial} numero={params.get('numero')} onCriada={() => { setNova(false); setParams({}) }} />}
-      <div className="mb-3 flex flex-wrap gap-2">
-        {SITUACOES.map(([v, r]) => (
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mr-2 inline-flex overflow-hidden rounded-md ring-1 ring-slate-200">
+          {(['quadro', 'lista'] as const).map((v) => (
+            <button key={v} onClick={() => trocarVisao(v)} className={`px-3 py-1 text-sm ${visao === v ? 'bg-marca text-white' : 'bg-white text-slate-600'}`}>{v === 'quadro' ? 'Quadro' : 'Lista'}</button>
+          ))}
+        </div>
+        {visao === 'lista' && SITUACOES.map(([v, r]) => (
           <button key={v} onClick={() => setSituacao(v)} className={`rounded-full px-3 py-1 text-sm ${situacao === v ? 'bg-marca text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>{r}</button>
         ))}
         {tem('tarefas.ver_todos') && (
@@ -50,8 +71,13 @@ export default function Tarefas() {
           </select>
         )}
       </div>
+      {visao === 'quadro' && lista.data && <Resumo tarefas={lista.data.results} />}
       <div className="grid gap-4 lg:grid-cols-5">
-        <div className={abrir ? 'lg:col-span-3' : 'lg:col-span-5'}>
+        <div className={abrir ? 'min-w-0 lg:col-span-3' : 'min-w-0 lg:col-span-5'}>
+          {visao === 'quadro' ? (
+            lista.isLoading ? <Cartao><p className="text-sm text-slate-500">Carregando…</p></Cartao>
+              : <Quadro tarefas={lista.data?.results ?? []} aberta={abrir} onAbrir={(id, concluir) => setParams(concluir ? { abrir: id, concluir: '1' } : { abrir: id })} />
+          ) : (
           <Cartao>
             {lista.isLoading ? <p className="text-sm text-slate-500">Carregando…</p> : !lista.data?.results.length ? <p className="text-sm text-slate-500">Nenhuma tarefa.</p> : (
               <div className="overflow-x-auto">
@@ -77,8 +103,104 @@ export default function Tarefas() {
               </div>
             )}
           </Cartao>
+          )}
         </div>
-        {abrir && <div className="lg:col-span-2"><DetalheTarefa id={abrir} onFechar={() => setParams({})} /></div>}
+        {abrir && <div className="lg:col-span-2"><DetalheTarefa key={abrir} id={abrir} pedirConclusao={params.get('concluir') === '1'} onFechar={() => setParams({})} /></div>}
+      </div>
+    </>
+  )
+}
+
+// Números para acompanhar os resultados do quadro.
+function Resumo({ tarefas }: { tarefas: Tarefa[] }) {
+  const abertas = tarefas.filter((t) => t.aberta)
+  const concluidas = tarefas.filter((t) => t.status === 'CONCLUIDA')
+  const noPrazo = concluidas.filter(concluidaNoPrazo).length
+  const itens: [string, string | number, string][] = [
+    ['Abertas', abertas.length, 'text-slate-900'],
+    ['Atrasadas', abertas.filter((t) => t.atrasada).length, abertas.some((t) => t.atrasada) ? 'text-red-700' : 'text-slate-900'],
+    ['Concluídas em 30 dias', concluidas.length, 'text-slate-900'],
+    ['Concluídas no prazo', concluidas.length ? `${Math.round((100 * noPrazo) / concluidas.length)}%` : '—', 'text-slate-900'],
+  ]
+  return (
+    <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      {itens.map(([r, v, cor]) => (
+        <div key={r} className="rounded-lg border border-slate-200 bg-white px-4 py-2 shadow-sm">
+          <div className="text-xs text-slate-500">{r}</div>
+          <div className={`text-xl font-semibold ${cor}`}>{v}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// Quadro (kanban): arraste o cartão para outra coluna. Soltar em "Concluídas" abre a tarefa para registrar o resultado.
+function Quadro({ tarefas, aberta, onAbrir }: { tarefas: Tarefa[]; aberta: string | null; onAbrir: (id: string, concluir?: boolean) => void }) {
+  const qc = useQueryClient()
+  const [arrastando, setArrastando] = useState<string | null>(null)
+  const [alvo, setAlvo] = useState<string | null>(null)
+  const [erro, setErro] = useState('')
+  const mover = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) => enviar<Tarefa>(`/tarefas/${id}/status/`, { status }),
+    onMutate: async ({ id, status }) => {
+      // atualiza o quadro na hora; se der erro, recarrega
+      qc.setQueriesData<Paginado<Tarefa>>({ queryKey: ['tarefas', 'quadro'] }, (d) => d && { ...d, results: d.results.map((t) => (t.id === id ? { ...t, status } : t)) })
+    },
+    onSuccess: (t) => { setErro(''); qc.setQueryData(['tarefa', t.id], t) },
+    onError: (e: Error) => setErro(e.message),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['tarefas'] }),
+  })
+  const soltar = (status: string) => {
+    const t = tarefas.find((x) => x.id === arrastando)
+    setArrastando(null); setAlvo(null)
+    if (!t || t.status === status) return
+    if (!t.aberta) { setErro('Tarefa encerrada não volta para o quadro.'); return }
+    if (status === 'CONCLUIDA') { setErro(''); onAbrir(t.id, true); return }
+    if (status === 'AGUARDANDO_APROVACAO') { setErro('Para enviar à aprovação, abra a tarefa e clique em Concluir.'); return }
+    if (t.status === 'AGUARDANDO_APROVACAO') { setErro('Abra a tarefa para aprovar ou devolver.'); return }
+    if (MOVIVEIS.includes(status)) mover.mutate({ id: t.id, status })
+  }
+  const colunas = COLUNAS.filter((c) => c.status !== 'AGUARDANDO_APROVACAO' || tarefas.some((t) => t.status === c.status))
+  return (
+    <>
+      {erro && <p className="mb-2 rounded bg-red-50 p-2 text-sm text-red-700">{erro}</p>}
+      <div className="flex gap-3 overflow-x-auto pb-2">
+        {colunas.map((c) => {
+          const cartoes = tarefas.filter((t) => t.status === c.status)
+          return (
+            <div key={c.status}
+              onDragOver={(e) => { if (arrastando) { e.preventDefault(); setAlvo(c.status) } }}
+              onDragLeave={() => setAlvo((a) => (a === c.status ? null : a))}
+              onDrop={(e) => { e.preventDefault(); soltar(c.status) }}
+              className={`flex w-64 shrink-0 flex-col rounded-lg p-2 ${alvo === c.status ? 'bg-blue-50 ring-2 ring-marca' : 'bg-slate-100'}`}>
+              <h3 className="mb-2 flex items-center justify-between px-1 text-xs font-semibold uppercase text-slate-600">
+                {c.titulo}<span className="rounded-full bg-white px-2 text-slate-500">{cartoes.length}</span>
+              </h3>
+              <div className="flex min-h-24 flex-col gap-2">
+                {cartoes.map((t) => (
+                  <div key={t.id} draggable={t.aberta}
+                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); setArrastando(t.id) }}
+                    onDragEnd={() => { setArrastando(null); setAlvo(null) }}
+                    onClick={() => onAbrir(t.id)}
+                    className={`cursor-pointer rounded-md border bg-white p-2 text-sm shadow-sm hover:border-marca ${aberta === t.id ? 'border-marca' : 'border-slate-200'} ${t.aberta ? 'active:cursor-grabbing' : 'opacity-80'}`}>
+                    <div className="font-medium text-slate-900">{t.titulo}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                      <SeloStatus mapa={PRIORIDADE} valor={t.prioridade} />
+                      <span className={t.atrasada ? 'font-medium text-red-700' : ''}>{data(t.prazo)}</span>
+                      <span>· {t.responsavel_nome}</span>
+                    </div>
+                    {t.status === 'CONCLUIDA' && (
+                      <div className="mt-1 text-xs">
+                        <span className={concluidaNoPrazo(t) ? 'text-green-700' : 'text-orange-700'}>{concluidaNoPrazo(t) ? 'No prazo' : 'Fora do prazo'}</span>
+                        {t.justificativa_conclusao && <p className="mt-0.5 line-clamp-2 text-slate-600">{t.justificativa_conclusao}</p>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
       </div>
     </>
   )
@@ -91,7 +213,7 @@ function NovaTarefa({ onCriada, pedido, numero }: { onCriada: () => void; pedido
   const usuarios = useQuery({ queryKey: ['usuarios', ''], queryFn: () => api<Paginado<Usuario>>('/usuarios/?busca='), enabled: podeAtribuir && tem('admin.ver') })
   const [f, setF] = useState({ titulo: '', descricao: '', prazo: '', prioridade: 'NORMAL', categoria: pedido ? 'ACOMPANHAMENTO' : 'OUTRA', pedido: pedido ?? '', exige_aprovacao: false, exige_followup: !!pedido,
     ...(numero ? { titulo: `Acompanhar pedido ${numero}` } : {}) })
-  const [resp, setResp] = useState<number[]>([])
+  const [resp, setResp] = useState<number[]>(usuario ? [usuario.id] : [])
   const [erro, setErro] = useState('')
   const campo = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const criar = useMutation({
@@ -107,7 +229,7 @@ function NovaTarefa({ onCriada, pedido, numero }: { onCriada: () => void; pedido
           <Campo rotulo="Prazo"><input required type="date" className={classeInput} value={f.prazo} onChange={campo('prazo')} /></Campo>
           <Campo rotulo="Categoria">
             <select className={classeInput} value={f.categoria} onChange={campo('categoria')}>
-              {Object.entries(CATEGORIAS).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+              {Object.entries(CATEGORIAS).filter(([v]) => v !== 'ACOMPANHAMENTO' || pedido).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
             </select>
           </Campo>
           <Campo rotulo="Prioridade">
@@ -134,7 +256,7 @@ function NovaTarefa({ onCriada, pedido, numero }: { onCriada: () => void; pedido
               </div>
             </div>
           )}
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.exige_followup} onChange={(e) => setF({ ...f, exige_followup: e.target.checked })} /> Só conclui com follow-up registrado no pedido</label>
+          {pedido && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.exige_followup} onChange={(e) => setF({ ...f, exige_followup: e.target.checked })} /> Só conclui com follow-up registrado no pedido</label>}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.exige_aprovacao} onChange={(e) => setF({ ...f, exige_aprovacao: e.target.checked })} /> Coordenador aprova a conclusão</label>
           {erro && <p className="rounded bg-red-50 p-2 text-sm text-red-700 md:col-span-2">{erro}</p>}
           <div className="md:col-span-2"><Botao type="submit" disabled={criar.isPending || (podeAtribuir && !resp.length)}>Criar tarefa</Botao></div>
@@ -144,11 +266,12 @@ function NovaTarefa({ onCriada, pedido, numero }: { onCriada: () => void; pedido
   )
 }
 
-function DetalheTarefa({ id, onFechar }: { id: string; onFechar: () => void }) {
+function DetalheTarefa({ id, onFechar, pedirConclusao }: { id: string; onFechar: () => void; pedirConclusao?: boolean }) {
   const { usuario, tem } = useAuth()
   const qc = useQueryClient()
   const [texto, setTexto] = useState('')
   const [erro, setErro] = useState('')
+  const [editando, setEditando] = useState(false)
   const t = useQuery({ queryKey: ['tarefa', id], queryFn: () => api<Tarefa>(`/tarefas/${id}/`) })
   const acao = useMutation({
     mutationFn: ({ caminho, corpo }: { caminho: string; corpo?: object }) => enviar<Tarefa>(`/tarefas/${id}/${caminho}/`, corpo ?? {}),
@@ -158,13 +281,17 @@ function DetalheTarefa({ id, onFechar }: { id: string; onFechar: () => void }) {
   if (!t.data) return <Cartao><p className="text-sm text-slate-500">Carregando…</p></Cartao>
   const x = t.data
   const souResp = x.responsavel === usuario?.id
+  const podeEditar = x.solicitante === usuario?.id || tem('tarefas.atribuir')
   const pedirTexto = (caminho: string, campo: string, pergunta: string) => {
     if (!texto.trim()) { setErro(`${pergunta}: escreva no campo abaixo e clique de novo.`); return }
     acao.mutate({ caminho, corpo: { [campo]: texto } })
   }
 
   return (
-    <Cartao titulo={x.titulo} acoes={<button className="text-sm text-slate-400 hover:text-slate-700" onClick={onFechar} aria-label="Fechar">✕</button>}>
+    <Cartao titulo={x.titulo} acoes={<div className="flex items-center gap-3">
+      {podeEditar && x.status !== 'CANCELADA' && <button className="text-sm text-marca hover:underline" onClick={() => setEditando(!editando)}>{editando ? 'Fechar edição' : 'Editar'}</button>}
+      <button className="text-sm text-slate-400 hover:text-slate-700" onClick={onFechar} aria-label="Fechar">✕</button></div>}>
+      {editando && <EditarTarefa t={x} onFeito={(n) => { setEditando(false); qc.setQueryData(['tarefa', id], n); qc.invalidateQueries({ queryKey: ['tarefas'] }) }} />}
       <div className="flex flex-wrap gap-1.5">
         <SeloStatus mapa={STATUS_TAREFA} valor={x.status} />
         <SeloStatus mapa={PRIORIDADE} valor={x.prioridade} />
@@ -181,16 +308,18 @@ function DetalheTarefa({ id, onFechar }: { id: string; onFechar: () => void }) {
         <div><dt className="text-xs text-slate-500">Ciência</dt><dd>{dataHora(x.ciente_em)}</dd></div>
         <div><dt className="text-xs text-slate-500">Concluída</dt><dd>{dataHora(x.concluida_em)}</dd></div>
       </dl>
-      {x.justificativa_conclusao && <p className="mt-2 text-sm"><strong>Conclusão:</strong> {x.justificativa_conclusao}</p>}
+      {x.justificativa_conclusao && <p className="mt-2 whitespace-pre-line text-sm"><strong>Resultado:</strong> {x.justificativa_conclusao}</p>}
+      {x.observacoes && <p className="mt-2 whitespace-pre-line text-sm"><strong>Observações:</strong> {x.observacoes}</p>}
 
       {x.aberta && (
         <div className="mt-4 space-y-2">
-          <textarea rows={2} className={classeInput} placeholder="Comentário, justificativa ou motivo" value={texto} onChange={(e) => setTexto(e.target.value)} />
+          {pedirConclusao && x.status !== 'AGUARDANDO_APROVACAO' && <p className="rounded bg-blue-50 p-2 text-sm text-marca">Escreva o resultado da tarefa abaixo e clique em Concluir.</p>}
+          <textarea rows={3} autoFocus={pedirConclusao} className={classeInput} placeholder="Resultado (ao concluir), comentário ou motivo" value={texto} onChange={(e) => setTexto(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             {souResp && !x.ciente_em && <Botao onClick={() => acao.mutate({ caminho: 'ciente' })}>Dar ciência</Botao>}
-            {souResp && x.status === 'NAO_INICIADA' && <Botao variante="secundario" onClick={() => acao.mutate({ caminho: 'status', corpo: { status: 'EM_ANDAMENTO', observacao: texto } })}>Iniciar</Botao>}
-            {souResp && x.status === 'EM_ANDAMENTO' && <Botao variante="secundario" onClick={() => acao.mutate({ caminho: 'status', corpo: { status: 'AGUARDANDO_TERCEIROS', observacao: texto } })}>Aguardando terceiros</Botao>}
-            {souResp && x.status === 'AGUARDANDO_TERCEIROS' && <Botao variante="secundario" onClick={() => acao.mutate({ caminho: 'status', corpo: { status: 'EM_ANDAMENTO', observacao: texto } })}>Retomar</Botao>}
+            {(souResp || tem('tarefas.atribuir')) && x.status === 'NAO_INICIADA' && <Botao variante="secundario" onClick={() => acao.mutate({ caminho: 'status', corpo: { status: 'EM_ANDAMENTO', observacao: texto } })}>Iniciar</Botao>}
+            {(souResp || tem('tarefas.atribuir')) && x.status === 'EM_ANDAMENTO' && <Botao variante="secundario" onClick={() => acao.mutate({ caminho: 'status', corpo: { status: 'AGUARDANDO_TERCEIROS', observacao: texto } })}>Aguardando terceiros</Botao>}
+            {(souResp || tem('tarefas.atribuir')) && x.status === 'AGUARDANDO_TERCEIROS' && <Botao variante="secundario" onClick={() => acao.mutate({ caminho: 'status', corpo: { status: 'EM_ANDAMENTO', observacao: texto } })}>Retomar</Botao>}
             {(souResp || tem('tarefas.atribuir')) && x.status !== 'AGUARDANDO_APROVACAO' && <Botao onClick={() => acao.mutate({ caminho: 'concluir', corpo: { justificativa: texto } })}>Concluir</Botao>}
             {tem('tarefas.aprovar') && x.status === 'AGUARDANDO_APROVACAO' && <Botao onClick={() => acao.mutate({ caminho: 'aprovar' })}>Aprovar</Botao>}
             {tem('tarefas.aprovar') && x.status === 'AGUARDANDO_APROVACAO' && <Botao variante="secundario" onClick={() => pedirTexto('devolver', 'motivo', 'Informe o motivo')}>Devolver</Botao>}
@@ -213,6 +342,46 @@ function DetalheTarefa({ id, onFechar }: { id: string; onFechar: () => void }) {
         ))}
       </ol>
     </Cartao>
+  )
+}
+
+// Edição manual da tarefa. Encerrada: só resultado e observações.
+function EditarTarefa({ t, onFeito }: { t: Tarefa; onFeito: (t: Tarefa) => void }) {
+  const [f, setF] = useState({ titulo: t.titulo, descricao: t.descricao, prazo: t.prazo, prioridade: t.prioridade, categoria: t.categoria,
+    observacoes: t.observacoes, justificativa_conclusao: t.justificativa_conclusao })
+  const [erro, setErro] = useState('')
+  const campo = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const salvar = useMutation({
+    mutationFn: () => {
+      const { justificativa_conclusao, ...abertos } = f
+      const corpo = t.aberta ? abertos : { observacoes: f.observacoes, justificativa_conclusao }
+      return enviar<Tarefa>(`/tarefas/${t.id}/editar/`, corpo)
+    },
+    onSuccess: onFeito,
+    onError: (e: Error) => setErro(e.message),
+  })
+  return (
+    <form className="mb-4 grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); salvar.mutate() }}>
+      {t.aberta && <>
+        <div className="md:col-span-2"><Campo rotulo="Título"><input required className={classeInput} value={f.titulo} onChange={campo('titulo')} /></Campo></div>
+        <Campo rotulo="Prazo"><input required type="date" className={classeInput} value={f.prazo} onChange={campo('prazo')} /></Campo>
+        <Campo rotulo="Prioridade">
+          <select className={classeInput} value={f.prioridade} onChange={campo('prioridade')}>
+            {Object.entries(PRIORIDADE).map(([v, [r]]) => <option key={v} value={v}>{r}</option>)}
+          </select>
+        </Campo>
+        <Campo rotulo="Categoria">
+          <select className={classeInput} value={f.categoria} onChange={campo('categoria')}>
+            {Object.entries(CATEGORIAS).filter(([v]) => v !== 'ACOMPANHAMENTO' || t.pedido).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+          </select>
+        </Campo>
+        <div className="md:col-span-2"><Campo rotulo="Descrição"><textarea rows={2} className={classeInput} value={f.descricao} onChange={campo('descricao')} /></Campo></div>
+      </>}
+      {!t.aberta && <div className="md:col-span-2"><Campo rotulo="Resultado"><textarea rows={3} className={classeInput} value={f.justificativa_conclusao} onChange={campo('justificativa_conclusao')} /></Campo></div>}
+      <div className="md:col-span-2"><Campo rotulo="Observações"><textarea rows={2} className={classeInput} value={f.observacoes} onChange={campo('observacoes')} /></Campo></div>
+      {erro && <p className="rounded bg-red-50 p-2 text-sm text-red-700 md:col-span-2">{erro}</p>}
+      <div className="md:col-span-2"><Botao type="submit" disabled={salvar.isPending}>Salvar</Botao></div>
+    </form>
   )
 }
 

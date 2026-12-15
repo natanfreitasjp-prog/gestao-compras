@@ -73,8 +73,10 @@ def ciente(t: Tarefa, usuario):
 def mudar_status(t: Tarefa, usuario, status: str, observacao=""):
     _garantir_responsavel(t, usuario)
     _garantir_aberta(t)
-    if status not in (S.EM_ANDAMENTO, S.AGUARDANDO_TERCEIROS):
+    if status not in (S.NAO_INICIADA, S.EM_ANDAMENTO, S.AGUARDANDO_TERCEIROS):
         raise ValidationError({"status": "Use concluir, aprovar ou cancelar para encerrar a tarefa."})
+    if t.status == S.AGUARDANDO_APROVACAO:
+        raise ValidationError("A conclusão aguarda aprovação: aprove ou devolva a tarefa.")
     agora = timezone.now()
     with contexto.motivo(observacao):
         t.status = status
@@ -84,6 +86,30 @@ def mudar_status(t: Tarefa, usuario, status: str, observacao=""):
         t.save()
     if observacao.strip():
         TarefaComentario.objects.create(tarefa=t, usuario=usuario, texto=observacao.strip())
+    return t
+
+
+CAMPOS_EDITAVEIS = ("titulo", "descricao", "prazo", "prioridade", "categoria", "observacoes")
+CAMPOS_EDITAVEIS_ENCERRADA = ("observacoes", "justificativa_conclusao")
+
+
+def editar(t: Tarefa, usuario, dados: dict):
+    """Ajuste manual de uma tarefa (quadro de tarefas internas). Quem criou a
+    tarefa, ou quem distribui tarefas, pode corrigir título, prazo etc. enquanto
+    ela está aberta; depois de encerrada, só o resultado e as observações."""
+    if t.solicitante_id != usuario.pk and not usuario.tem_permissao("tarefas.atribuir"):
+        raise PermissionDenied("Somente quem criou a tarefa pode editá-la.")
+    permitidos = CAMPOS_EDITAVEIS + ("justificativa_conclusao",) if t.aberta else CAMPOS_EDITAVEIS_ENCERRADA
+    invalidos = sorted(set(dados) - set(permitidos))
+    if invalidos:
+        raise ValidationError({invalidos[0]: "Este campo não pode ser alterado agora."})
+    novo_prazo = dados.get("prazo")
+    if novo_prazo and novo_prazo != t.prazo and novo_prazo < timezone.localdate():
+        raise ValidationError({"prazo": "O prazo não pode estar no passado."})
+    for k, v in dados.items():
+        setattr(t, k, v.strip() if isinstance(v, str) else v)
+    t.full_clean(exclude=["followup_evidencia"])
+    t.save()
     return t
 
 
