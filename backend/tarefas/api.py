@@ -1,6 +1,9 @@
 from django.db.models import Q
 from django.utils import timezone
+from datetime import timedelta
+
 from rest_framework import mixins, serializers, viewsets
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -68,10 +71,24 @@ class NovaTarefaSerializer(serializers.ModelSerializer):
                   "fornecedor", "observacoes", "exige_aprovacao", "exige_followup"]
 
 
+class EditarTarefaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Tarefa
+        fields = ["titulo", "descricao", "prazo", "prioridade", "categoria", "observacoes", "justificativa_conclusao"]
+        extra_kwargs = {f: {"required": False} for f in fields}
+
+
+class PaginaTarefas(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "tamanho"  # o quadro pede tudo de uma vez
+    max_page_size = 500
+
+
 class TarefaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     permission_classes = [PermissaoPorAcao]
+    pagination_class = PaginaTarefas
     permissoes_por_acao = {
-        "list": "tarefas.ver", "retrieve": "tarefas.ver", "create": "tarefas.criar",
+        "list": "tarefas.ver", "retrieve": "tarefas.ver", "create": "tarefas.criar", "editar": "tarefas.editar",
         "ciente": "tarefas.ver", "status": "tarefas.editar", "concluir": "tarefas.editar",
         "comentar": "tarefas.ver", "aprovar": "tarefas.aprovar", "devolver": "tarefas.aprovar",
         "cancelar": "tarefas.atribuir", "reatribuir": "tarefas.atribuir",
@@ -84,6 +101,8 @@ class TarefaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
             qs = qs.prefetch_related("comentarios__usuario", "atribuicoes")
         if not u.tem_permissao("tarefas.ver_todos"):
             qs = qs.filter(Q(responsavel=u) | Q(solicitante=u))
+        if self.action != "list":
+            return qs  # filtros de tela só valem para a lista; abrir uma tarefa encerrada precisa funcionar
         if p.get("responsavel") == "meus":
             qs = qs.filter(responsavel=u)
         elif p.get("responsavel"):
@@ -97,6 +116,10 @@ class TarefaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
             qs = qs.filter(status=Tarefa.Status.AGUARDANDO_APROVACAO)
         elif situacao == "encerradas":
             qs = qs.exclude(status__in=Tarefa.ABERTAS)
+        elif situacao == "quadro":
+            # quadro (kanban): todas as abertas + concluídas/canceladas nos últimos 30 dias
+            desde = timezone.now() - timedelta(days=30)
+            qs = qs.filter(Q(status__in=Tarefa.ABERTAS) | Q(atualizado_em__gte=desde))
         if p.get("pedido"):
             qs = qs.filter(pedido_id=p["pedido"])
         if p.get("busca"):
@@ -117,6 +140,12 @@ class TarefaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         responsaveis = dados.pop("responsaveis")
         criadas = servicos.criar(request.user, responsaveis, **dados)
         return Response(TarefaSerializer(criadas, many=True).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def editar(self, request, pk=None):
+        s = EditarTarefaSerializer(data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        return self._resposta(servicos.editar(self.get_object(), request.user, dict(s.validated_data)))
 
     @action(detail=True, methods=["post"])
     def ciente(self, request, pk=None):
