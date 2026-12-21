@@ -25,6 +25,5 @@ export const MODULOS: Modulo[] = [
   { chave: 'tarefas', titulo: 'Gestão de tarefas', caminho: '/tarefas', permissao: 'tarefas.ver', fase: 2, pronto: true },
   { chave: 'indicadores', titulo: 'Desempenho dos compradores', caminho: '/indicadores', permissao: 'indicadores.ver', fase: 2, pronto: true },
   { chave: 'relatorios', titulo: 'Relatórios', caminho: '/relatorios', permissao: 'relatorios.ver', fase: 5, pronto: true },
-  { chave: 'sankhya', titulo: 'Integração Sankhya', caminho: '/integracao', permissao: 'sankhya.ver', fase: 0, pronto: true },
   { chave: 'admin', titulo: 'Administração e usuários', caminho: '/admin/usuarios', permissao: 'admin.ver', fase: 0, pronto: true },
 ]

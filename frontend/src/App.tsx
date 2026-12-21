@@ -4,7 +4,6 @@ import Layout from './componentes/Layout'
 import { MODULOS } from './modulos'
 import EmConstrucao from './paginas/EmConstrucao'
 import Inicio from './paginas/Inicio'
-import Integracao from './paginas/Integracao'
 import Dashboard from './paginas/Dashboard'
 import Calendario from './paginas/Calendario'
 import Captacao from './paginas/Captacao'
@@ -56,7 +55,6 @@ export default function App() {
         {tem('contratos.ver') && <Route path="contratos/:id" element={<ContratoDetalhe />} />}
         {tem('entregas.ver') && <Route path="entregas" element={<Entregas />} />}
         {tem('dashboard.ver') && <Route path="calendario" element={<Calendario />} />}
-        {tem('sankhya.ver') && <Route path="integracao" element={<Integracao />} />}
         {tem('admin.ver') && <Route path="admin/usuarios" element={<Usuarios />} />}
         {MODULOS.filter((m) => !m.pronto && m.caminho !== '/' && tem(m.permissao)).map((m) => (
           <Route key={m.chave} path={m.caminho.slice(1)} element={<EmConstrucao modulo={m} />} />

@@ -20,11 +20,6 @@ export default function Inicio() {
         </Cartao>
         <Cartao titulo="Próximos passos">
           <ul className="space-y-2 text-sm">
-            {tem('sankhya.ver') && (
-              <li>
-                <Link className="text-marca hover:underline" to="/integracao">Testar a conexão com o Sankhya</Link>
-              </li>
-            )}
             {tem('admin.ver') && (
               <li>
                 <Link className="text-marca hover:underline" to="/admin/usuarios">Cadastrar os compradores</Link>
