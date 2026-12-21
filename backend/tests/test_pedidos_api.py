@@ -71,9 +71,3 @@ def test_somente_coordenador_reatribui(api_como, comprador, pedidos):
     a = pedidos[0]
     r = api_como(comprador).post(f"/api/pedidos/{a.pk}/reatribuir/", {"comprador": comprador.pk, "motivo": "x"}, format="json")
     assert r.status_code == 403
-
-
-@pytest.mark.django_db
-def test_sincronizacao_manual_so_coordenador(api_como, comprador, coordenador, settings):
-    settings.CELERY_TASK_ALWAYS_EAGER = True
-    assert api_como(comprador).post("/api/sankhya/sincronizar/", {}, format="json").status_code == 403

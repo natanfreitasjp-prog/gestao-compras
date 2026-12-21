@@ -11,7 +11,6 @@ from core.models import Auditoria
 from fornecedores import servicos
 from fornecedores.models import DocumentoFornecedor, Oportunidade, TipoDocumento
 from pedidos.models import PedidoCompra
-from sankhya import importacao
 
 hoje = timezone.localdate
 
@@ -197,17 +196,3 @@ def test_descartar_exige_motivo_e_comprador_ve_so_as_suas(api_como, comprador, c
                     format="json").status_code == 200
     api_como(maria).post("/api/oportunidades/", {"nome": "Y"}, format="json")
     assert api_como(comprador).get("/api/oportunidades/?encerradas=1").data["count"] == 1
-
-
-@pytest.mark.django_db
-def test_importacao_liga_fornecedor_captado_pelo_cnpj(forn):
-    class Cliente:
-        def carregar_todos(self, entidade, campos, criterio=None, parametros=None, **_):
-            return iter([{"CODPARC": "77", "NOMEPARC": "Aço Forte", "RAZAOSOCIAL": "Aço Forte Ltda",
-                          "CGC_CPF": "11222333000144", "ATIVO": "S"}] if entidade == "Parceiro" else [])
-
-    ex = importacao.importar("fornecedores", cliente=Cliente())
-    assert ex.situacao == "SUCESSO", ex.mensagem
-    assert Fornecedor.objects.count() == 1
-    forn.refresh_from_db()
-    assert forn.codigo_sankhya == "77" and forn.origem == "ERP" and forn.responsavel is not None

@@ -1,7 +1,6 @@
 """Confere se o ambiente está pronto para produção, antes da virada.
 
-    python manage.py verificar_implantacao              # só configuração e banco
-    python manage.py verificar_implantacao --sankhya    # também testa a conexão com o Sankhya
+    python manage.py verificar_implantacao
 
 Sai com código 1 se houver algum item bloqueante (✖). Avisos (⚠) não bloqueiam.
 Nunca mostra o valor de senhas ou chaves, só se estão preenchidas.
@@ -12,12 +11,9 @@ from django.core.management.base import BaseCommand
 
 
 class Command(BaseCommand):
-    help = "Confere configuração, banco, dados e integrações antes de ir para produção."
+    help = "Confere configuração, banco e dados antes de ir para produção."
 
-    def add_arguments(self, parser):
-        parser.add_argument("--sankhya", action="store_true", help="Testa a conexão com o Sankhya (somente leitura).")
-
-    def handle(self, sankhya=False, **_):
+    def handle(self, **_):
         self.erros = self.avisos = 0
         self.secao("Configuração")
         self.item(not settings.DEBUG, "DEBUG desligado", "DEBUG=true: desligue em produção.")
@@ -52,12 +48,9 @@ class Command(BaseCommand):
         except Exception as e:  # noqa: BLE001
             self.item(False, "", f"Banco inacessível: {e}")
             return self.fim()
-        from sankhya.monitoramento import saude
-
-        self.item(saude()["fila"], "Redis acessível", "Redis (REDIS_URL) inacessível: rotinas e e-mails param.")
+        self.item(self.redis_ok(), "Redis acessível", "Redis (REDIS_URL) inacessível: rotinas e e-mails param.")
 
         self.secao("Dados")
-        from cadastros.models import TopSankhya
         from contas.models import Usuario
         from pedidos.models import PedidoCompra
 
@@ -65,22 +58,17 @@ class Command(BaseCommand):
         self.item(exemplo == 0, "Nenhum dado de EXEMPLO", f"{exemplo} registro(s) de EXEMPLO no banco: produção deve começar limpa.")
         coord = Usuario.objects.filter(perfil__codigo="coordenador", is_active=True).count()
         self.item(coord > 0, f"{coord} coordenador(es) ativo(s)", "Nenhum coordenador: rode python manage.py criar_coordenador.")
-        for tipo in (TopSankhya.Tipo.PEDIDO_COMPRA, TopSankhya.Tipo.NOTA_ENTRADA, TopSankhya.Tipo.REQUISICAO):
-            n = len(TopSankhya.codigos(tipo))
-            self.item(n > 0, f"TOPs de {tipo.label.lower()}: {n}", f"Nenhuma TOP ativa de {tipo.label.lower()}.")
-
-        self.secao("Sankhya")
-        self.item(settings.SANKHYA_ENV == "producao", "SANKHYA_ENV=producao",
-                  f"SANKHYA_ENV={settings.SANKHYA_ENV}: em produção use producao.", aviso=True)
-        faltando = [n for n in ("SANKHYA_CLIENT_ID", "SANKHYA_CLIENT_SECRET", "SANKHYA_X_TOKEN") if not getattr(settings, n)]
-        self.item(not faltando, "Credenciais do Sankhya preenchidas", f"Faltam: {', '.join(faltando)}.")
-        self.item(True, f"Leitura do financeiro {'ligada' if settings.SANKHYA_LER_FINANCEIRO else 'desligada'}", "")
-        if sankhya and not faltando:
-            from sankhya import servicos
-
-            ex = servicos.testar_conexao()
-            self.item(ex.situacao == "SUCESSO", f"Conexão com o Sankhya: {ex.mensagem}", f"Conexão com o Sankhya falhou: {ex.mensagem}")
         return self.fim()
+
+    # ---------------------------------------------------------------
+    def redis_ok(self):
+        try:
+            import redis
+
+            redis.Redis.from_url(settings.CELERY_BROKER_URL, socket_connect_timeout=2).ping()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
 
     # ---------------------------------------------------------------
     def secao(self, titulo):

@@ -11,29 +11,7 @@ app.autodiscover_tasks()
 
 # Rotinas agendadas (horário de Brasília).
 app.conf.beat_schedule = {
-    # Cadastros (empresas, obras, centros de custo, fornecedores, produtos): a cada hora.
-    "sankhya-importar-cadastros": {
-        "task": "sankhya.importar_cadastros",
-        "schedule": crontab(minute=5),
-    },
-    # Pedidos de compra com itens e aprovações: a cada 15 minutos, das 6h às 21h, seg a sáb.
-    "sankhya-importar-pedidos": {
-        "task": "sankhya.importar_pedidos",
-        "schedule": crontab(minute="*/15", hour="6-21", day_of_week="1-6"),
-    },
     # Avisos (prazos, follow-up, tarefas, divergências) com lembrete e escalonamento.
-    "sankhya-importar-financeiro": {
-        "task": "sankhya.importar_financeiro",
-        "schedule": crontab(minute=35, hour="6-21", day_of_week="1-6"),
-    },
-    "sankhya-conciliar": {
-        "task": "sankhya.conciliar",
-        "schedule": crontab(minute=30, hour=2),
-    },
-    "sankhya-pulso": {
-        "task": "sankhya.pulso",
-        "schedule": crontab(minute="*/5"),
-    },
     "acompanhamento-gerar-alertas": {
         "task": "acompanhamento.gerar_alertas",
         "schedule": crontab(minute=20, hour="7-19", day_of_week="1-6"),

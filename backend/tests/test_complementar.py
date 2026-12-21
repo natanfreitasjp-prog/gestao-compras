@@ -1,6 +1,5 @@
 """Fase 4: requisições, contratos e locações, entregas, calendário e tarefas recorrentes."""
 
-import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -14,34 +13,12 @@ from acompanhamento.models import Alerta, Feriado
 from cadastros.models import Fornecedor, ProjetoObra
 from contratos import servicos as cs
 from contratos.models import Contrato, ContratoEvento
-from core import contexto
 from pedidos.models import PedidoCompra, PedidoItem
-from requisicoes import servicos as rs
-from requisicoes.models import Requisicao, RequisicaoItem
-from sankhya import importacao
+from requisicoes.models import Requisicao
 from tarefas import servicos as ts
 from tarefas.models import Tarefa, TarefaRecorrente
 
 hoje = timezone.localdate
-
-
-class ClienteFiltra:
-    """Fake do loadRecords que respeita os filtros por TOP e por NUNOTA."""
-
-    def __init__(self, dados):
-        self.dados = dados
-
-    def carregar_todos(self, entidade, campos, criterio=None, parametros=None, **_):
-        regs = self.dados.get(entidade, [])
-        if criterio:
-            m = re.search(r"CODTIPOPER IN \(([\d,]+)\)", criterio)
-            if m:
-                regs = [r for r in regs if r["CODTIPOPER"] in m.group(1).split(",")]
-            for campo in ("NUNOTA", "NUNOTAORIG", "NUCHAVE"):
-                m = re.search(rf"this\.{campo} IN \(([\d,]+)\)", criterio)
-                if m:
-                    regs = [r for r in regs if r[campo] in m.group(1).split(",")]
-        return iter(regs)
 
 
 @pytest.fixture
@@ -52,55 +29,6 @@ def obra(db):
 @pytest.fixture
 def forn(db):
     return Fornecedor.objects.create(razao_social="Locadora Alfa Ltda", cnpj="11.222.333/0001-44")
-
-
-# ---------------- requisições ----------------
-@pytest.mark.django_db
-def test_importa_requisicao_liga_pedido_e_calcula_etapas(criar_usuario, obra):
-    comprador = criar_usuario("joao@empresa.com.br", codigo_sankhya="7")
-    dados = {
-        "Projeto": [{"CODPROJ": "P1", "IDENTIFICACAO": "Obra Norte", "ATIVO": "S"}],
-        "Produto": [{"CODPROD": "10", "DESCRPROD": "Cimento", "CODVOL": "SC", "ATIVO": "S"}],
-        "CabecalhoNota": [
-            {"NUNOTA": "500", "NUMNOTA": "77", "CODTIPOPER": "1213", "DTNEG": "01/12/2026", "DTPREVENT": "20/12/2026",
-             "VLRNOTA": "0", "CODPROJ": "P1", "CODUSU": "ENG.OBRA", "STATUSNOTA": "L"},
-            {"NUNOTA": "9001", "NUMNOTA": "10245", "CODTIPOPER": "110", "DTNEG": "04/12/2026",
-             "DTPREVENT": "15/12/2026", "VLRNOTA": "1000", "CODVEND": "7", "STATUSNOTA": "L", "CODPROJ": "P1"},
-        ],
-        "ItemNota": [
-            {"NUNOTA": "500", "SEQUENCIA": "1", "CODPROD": "10", "CODVOL": "SC", "QTDNEG": "100"},
-            {"NUNOTA": "9001", "SEQUENCIA": "1", "CODPROD": "10", "CODVOL": "SC", "QTDNEG": "100", "QTDENTREGUE": "0",
-             "VLRUNIT": "10", "VLRTOT": "1000"},
-        ],
-        "LiberacaoLimite": [
-            {"NUCHAVE": "500", "TABELA": "TGFCAB", "SEQUENCIA": "1", "DHLIB": "02/12/2026 09:00:00", "REPROVADO": "N"},
-            {"NUCHAVE": "9001", "TABELA": "TGFCAB", "SEQUENCIA": "1", "DHLIB": "04/12/2026 10:00:00", "REPROVADO": "N"},
-        ],
-        "CompraVendavariosPedido": [{"NUNOTA": "9001", "SEQUENCIA": "1", "NUNOTAORIG": "500", "SEQUENCIAORIG": "1",
-                                     "QTDATENDIDA": "100"}],
-    }
-    execs = importacao.importar_varios(["produtos", "pedidos", "requisicoes"], cliente=ClienteFiltra(dados))
-    assert [e.situacao for e in execs] == ["SUCESSO"] * 3, [e.mensagem for e in execs]
-    r = Requisicao.objects.get(codigo_sankhya="500")
-    assert r.numero == "77" and r.solicitante_sankhya == "ENG.OBRA" and r.status_aprovacao == "APROVADO"
-    assert not PedidoCompra.objects.filter(codigo_sankhya="500").exists()  # requisição não vira pedido
-    assert r.situacao == "COMPRADA"
-    assert r.data_primeiro_pedido == date(2026, 12, 4) and r.data_comprada == date(2026, 12, 4)
-    assert r.comprador == comprador  # assumido do pedido gerado
-    et = {e["etapa"]: e for e in rs.etapas(r, hoje=date(2026, 12, 10))}
-    assert et["APROVACAO"]["dias"] == 1 and et["COMPRA"]["dias"] == 2
-    assert et["ENTREGA"]["em_andamento"] is True
-
-    # o pedido é entregue: a requisição fica ENTREGUE
-    item = PedidoItem.objects.get(codigo_sankhya="9001-1")
-    with contexto.contexto_sistema("Sankhya"):
-        item.quantidade_entregue = Decimal("100")
-        item.save()
-        PedidoCompra.objects.filter(pk=item.pedido_id).update(status_entrega="ENTREGUE",
-                                                              data_entrega_efetiva=date(2026, 12, 9))
-    rs.atualizar(r)
-    r.refresh_from_db()
-    assert r.situacao == "ENTREGUE" and r.data_entregue == date(2026, 12, 9)
 
 
 @pytest.mark.django_db

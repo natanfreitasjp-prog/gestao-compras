@@ -14,7 +14,7 @@ Serviços de apoio: Cloud SQL (PostgreSQL 16) com backup automático, Memorystor
 (Redis), um bucket privado no Cloud Storage para os documentos de fornecedores,
 Secret Manager para todas as chaves e Artifact Registry para a imagem.
 
-> Segredos (chaves do Sankhya, senha do banco, `DJANGO_SECRET_KEY`, senha do
+> Segredos (senha do banco, `DJANGO_SECRET_KEY`, senha do
 > e-mail) ficam **só no Secret Manager**. Nunca no chat, no Git ou em arquivos
 > da imagem.
 
@@ -22,9 +22,6 @@ Secret Manager para todas as chaves e Artifact Registry para a imagem.
 
 - Conta Google Cloud da empresa com faturamento ativo e um projeto (ex.: `compras-tce`).
 - Administrador do Google Workspace autorizando o app de login (tela de consentimento OAuth interna).
-- Credenciais de **produção** do Sankhya geradas no Portal do Desenvolvedor
-  (Client ID, Client Secret) e o X-Token em Configurações Gateway, com o
-  usuário de integração somente leitura.
 - Domínio do sistema (ex.: `compras.empresa.com.br`) e acesso ao DNS.
 
 ## 2. Infraestrutura (uma vez)
@@ -66,7 +63,7 @@ gcloud artifacts repositories create compras --repository-format=docker --locati
 Crie um segredo para cada valor sensível (o valor é digitado no terminal, não fica em arquivo):
 
 ```bash
-for s in DJANGO_SECRET_KEY DATABASE_URL SANKHYA_CLIENT_ID SANKHYA_CLIENT_SECRET SANKHYA_X_TOKEN EMAIL_HOST_PASSWORD; do
+for s in DJANGO_SECRET_KEY DATABASE_URL EMAIL_HOST_PASSWORD; do
   printf "Valor de $s: "; read -rs v; echo
   printf '%s' "$v" | gcloud secrets create $s --data-file=-
 done
@@ -87,14 +84,13 @@ gcloud builds submit --tag $IMAGEM .
 ```bash
 REDIS_IP=$(gcloud redis instances describe compras-redis --region=$REGIAO --format='value(host)')
 DOMINIO=compras.empresa.com.br
-ENV="DEBUG=false,SANKHYA_ENV=producao,SANKHYA_LER_FINANCEIRO=false,\
+ENV="DEBUG=false,\
 ALLOWED_HOSTS=$DOMINIO,CSRF_TRUSTED_ORIGINS=https://$DOMINIO,CORS_ALLOWED_ORIGINS=https://$DOMINIO,\
 FRONTEND_URL=https://$DOMINIO,GOOGLE_CLIENT_ID=<id do cliente OAuth>,GOOGLE_ALLOWED_DOMAINS=empresa.com.br,\
 GS_BUCKET_NAME=$PROJETO-documentos,REDIS_URL=redis://$REDIS_IP:6379/0,\
 EMAIL_HOST=<smtp>,EMAIL_HOST_USER=<usuário>,DEFAULT_FROM_EMAIL=Compras <nao-responda@empresa.com.br>"
 SEGREDOS="DJANGO_SECRET_KEY=DJANGO_SECRET_KEY:latest,DATABASE_URL=DATABASE_URL:latest,\
-SANKHYA_CLIENT_ID=SANKHYA_CLIENT_ID:latest,SANKHYA_CLIENT_SECRET=SANKHYA_CLIENT_SECRET:latest,\
-SANKHYA_X_TOKEN=SANKHYA_X_TOKEN:latest,EMAIL_HOST_PASSWORD=EMAIL_HOST_PASSWORD:latest"
+EMAIL_HOST_PASSWORD=EMAIL_HOST_PASSWORD:latest"
 COMUM="--region=$REGIAO --service-account=$SA --set-cloudsql-instances=$PROJETO:$REGIAO:compras-db \
 --network=default --subnet=default --vpc-egress=private-ranges-only"
 ```
@@ -128,26 +124,15 @@ personalizados ou um balanceador HTTPS) e, no cliente OAuth do Google, cadastre
    aparecer com ✖:
    ```bash
    gcloud run jobs deploy compras-verificar --image=$IMAGEM $COMUM --set-env-vars="$ENV" --set-secrets="$SEGREDOS" \
-     --command=python --args=manage.py,verificar_implantacao,--sankhya
+     --command=python --args=manage.py,verificar_implantacao
    gcloud run jobs execute compras-verificar --region=$REGIAO --wait   # veja o resultado nos logs do job
    ```
 2. **Coordenador**: `python manage.py criar_coordenador seu.email@empresa.com.br` (pelo mesmo tipo de job).
-3. **TOPs**: confira em Integração Sankhya > TOPs as TOPs de pedido, nota de entrada e requisição.
-4. **Primeira carga**: em Integração Sankhya, "Sincronizar tudo" (completa). Acompanhe no monitoramento.
-5. **Conciliação**: clique em "Conciliar agora" e confira se termina "Sem divergências".
-6. **Usuários**: cadastre os compradores com o código de vendedor/comprador do Sankhya.
-7. **Financeiro**: depois de liberar o acesso do usuário de integração ao TGFFIN,
-   mude `SANKHYA_LER_FINANCEIRO=true` e reimplante.
-8. **Critério de aceite da Fase 6**: uma semana de sincronização em produção sem
-   divergências, conferida no histórico de conciliações da tela de Integração.
+3. **Usuários**: cadastre os compradores.
 
 ## 8. Operação
 
 - **Saúde**: `https://<domínio>/api/saude/` responde 200 com o banco acessível.
-  A tela Integração Sankhya mostra banco, Redis, o sinal das rotinas agendadas
-  (a cada 5 min) e a situação de cada rotina de sincronização.
-- **Avisos**: depois de 3 falhas seguidas de uma rotina, ou se a conciliação
-  terminar com divergência ou falhar, os coordenadores recebem aviso no sino e por e-mail.
 - **Backup**: automático no Cloud SQL (diário, com recuperação a um ponto no tempo).
   Os documentos ficam no bucket; ative o versionamento do bucket se quiser
   proteção contra exclusão acidental.

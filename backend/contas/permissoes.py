@@ -17,7 +17,6 @@ MODULOS = {
     "tarefas": "Gestão de tarefas",
     "indicadores": "Indicadores de desempenho",
     "relatorios": "Relatórios",
-    "sankhya": "Integração Sankhya",
     "admin": "Administração e usuários",
     "auditoria": "Histórico e auditoria",
 }
@@ -31,7 +30,6 @@ ACOES = {
     "atribuir": "Atribuir responsável / distribuir",
     "exportar": "Exportar",
     "configurar": "Configurar regras",
-    "sincronizar": "Disparar sincronização",
 }
 
 
@@ -59,7 +57,6 @@ PERFIS_PADRAO = {
                 "tarefas.ver", "tarefas.criar", "tarefas.editar",
                 "indicadores.ver",
                 "relatorios.ver", "relatorios.exportar",
-                "sankhya.ver",
                 "auditoria.ver",
             ]
         ),
@@ -67,7 +64,7 @@ PERFIS_PADRAO = {
     "CONSULTA": {
         "nome": "Consulta",
         "permissoes": sorted(
-            f"{m}.ver" for m in MODULOS if m not in ("admin", "sankhya", "indicadores")
+            f"{m}.ver" for m in MODULOS if m not in ("admin", "indicadores")
         ),
     },
 }

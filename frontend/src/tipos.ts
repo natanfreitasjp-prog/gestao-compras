@@ -46,23 +46,6 @@ export interface RegistroAuditoria {
   motivo: string
 }
 
-export interface ExecucaoSync {
-  id: string
-  entidade: string
-  gatilho: string
-  disparado_por_nome: string | null
-  ambiente: string
-  iniciado_em: string
-  finalizado_em: string | null
-  duracao_ms: number | null
-  situacao: 'EM_ANDAMENTO' | 'SUCESSO' | 'SUCESSO_COM_ERROS' | 'FALHA'
-  lidos: number
-  novos: number
-  alterados: number
-  erros: number
-  mensagem: string
-}
-
 export interface PedidoLista {
   id: string
   numero: string
@@ -129,17 +112,6 @@ export interface PedidoDetalhe extends PedidoLista {
   atualizado_por_nome: string | null
   criticidade: string
   criticidade_manual: string
-}
-
-export interface Top {
-  id: number
-  codigo: number
-  descricao: string
-  tipo: string
-  tipo_nome: string
-  fluxo: string
-  fluxo_nome: string
-  ativo: boolean
 }
 
 export interface Produto {

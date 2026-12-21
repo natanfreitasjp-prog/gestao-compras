@@ -15,7 +15,6 @@ export default function Inicio() {
             <li>Login com a conta Google da empresa</li>
             <li>Perfis Coordenador, Comprador e Consulta com permissões por módulo</li>
             <li>Histórico imutável de todas as alterações</li>
-            <li>Conexão com o Sankhya (somente leitura)</li>
           </ul>
         </Cartao>
         <Cartao titulo="Próximos passos">
