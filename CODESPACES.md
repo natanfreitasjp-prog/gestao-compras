@@ -49,21 +49,6 @@ Para apagar tudo da base de testes e deixá-la vazia (a base real não muda):
 ./apagar-dados-teste
 ```
 
-## 3. Colocar as chaves do Sankhya (sandbox)
-
-As chaves ficam guardadas no próprio GitHub, criptografadas. Elas nunca vão para o
-código nem para o chat.
-
-1. Entre em https://github.com/settings/codespaces e, em **Codespaces secrets**,
-   clique em **New secret**.
-2. Crie os três segredos abaixo, um de cada vez. Em **Repository access**, escolha `gestao-compras`.
-   - `SANKHYA_CLIENT_ID`
-   - `SANKHYA_CLIENT_SECRET`
-   - `SANKHYA_X_TOKEN`
-3. Volte ao Codespace. Vai aparecer um aviso para recarregar. Se não aparecer,
-   feche a aba e abra o Codespace de novo pelo https://github.com/codespaces.
-4. No sistema, abra **Integração Sankhya** e clique em **Testar conexão agora**.
-
 ## Se algo der errado
 
 - Apareceu "O sistema ainda não foi instalado": rode `bash .devcontainer/iniciar.sh`

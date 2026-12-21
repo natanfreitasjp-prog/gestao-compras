@@ -15,16 +15,10 @@ export default function Inicio() {
             <li>Login com a conta Google da empresa</li>
             <li>Perfis Coordenador, Comprador e Consulta com permissões por módulo</li>
             <li>Histórico imutável de todas as alterações</li>
-            <li>Conexão com o Sankhya (somente leitura)</li>
           </ul>
         </Cartao>
         <Cartao titulo="Próximos passos">
           <ul className="space-y-2 text-sm">
-            {tem('sankhya.ver') && (
-              <li>
-                <Link className="text-marca hover:underline" to="/integracao">Testar a conexão com o Sankhya</Link>
-              </li>
-            )}
             {tem('admin.ver') && (
               <li>
                 <Link className="text-marca hover:underline" to="/admin/usuarios">Cadastrar os compradores</Link>

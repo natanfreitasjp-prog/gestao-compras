@@ -13,7 +13,6 @@ from requisicoes import api as requisicoes
 from contratos import api as contratos
 from indicadores import api as indicadores
 from relatorios import api as relatorios
-from sankhya import api as sankhya
 from tarefas import api as tarefas
 
 router = DefaultRouter()
@@ -31,7 +30,6 @@ router.register("requisicoes", requisicoes.RequisicaoViewSet, basename="requisic
 router.register("contratos", contratos.ContratoViewSet, basename="contrato")
 router.register("locacoes", contratos.LocacaoViewSet, basename="locacao")
 router.register("metas-indicadores", indicadores.MetaViewSet, basename="meta-indicador")
-router.register("tops", sankhya.TopViewSet, basename="top")
 router.register("tarefas", tarefas.TarefaViewSet, basename="tarefa")
 router.register("tarefas-recorrentes", tarefas.RecorrenteViewSet, basename="tarefa-recorrente")
 router.register("avisos", acompanhamento.AlertaViewSet, basename="aviso")
@@ -77,13 +75,6 @@ urlpatterns = [
     path("api/permissoes/", contas.catalogo_permissoes),
     path("api/opcoes/", contas.opcoes),
     path("api/auditoria/", AuditoriaLista.as_view()),
-    path("api/sankhya/status/", sankhya.status_integracao),
-    path("api/sankhya/testar-conexao/", sankhya.testar_conexao),
-    path("api/sankhya/monitoramento/", sankhya.painel_monitoramento),
-    path("api/sankhya/conciliacoes/<uuid:pk>/", sankhya.conciliacao_detalhe),
-    path("api/sankhya/conciliar/", sankhya.conciliar_agora),
-    path("api/sankhya/sincronizar/", sankhya.sincronizar),
-    path("api/sankhya/erros/", sankhya.erros),
     path("api/dashboard/pedidos/", pedidos.dashboard_pedidos),
     path("api/minha-fila/", acompanhamento.minha_fila),
     path("api/requisicoes-painel/", requisicoes.painel_requisicoes),

@@ -1,4 +1,3 @@
-import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -11,7 +10,6 @@ from acompanhamento import alertas, servicos
 from acompanhamento.models import Alerta, Divergencia, Followup, Notificacao, somar_dias_uteis
 from cadastros.models import ProdutoServico
 from pedidos.models import Criticidade, NotaFiscalEntrada, NotaFiscalItem, PedidoCompra, PedidoItem
-from sankhya import importacao
 
 hoje = timezone.localdate
 
@@ -286,54 +284,3 @@ def test_painel_de_desempenho(api_como, comprador, coordenador):
     assert linha["followups_em_dia_pct"] == 100.0
     proprio = api_como(comprador).get("/api/indicadores/desempenho/").data
     assert [x["usuario"] for x in proprio["compradores"]] == [comprador.pk]
-
-
-# ---------------- importação de notas de entrada ----------------
-class ClienteFiltro:
-    """Cliente falso que respeita os filtros CODTIPOPER IN (...) e NUNOTA IN (...)."""
-
-    def __init__(self, dados):
-        self.dados = dados
-
-    def carregar_todos(self, entidade, campos, criterio=None, parametros=None, **_):
-        regs = self.dados.get(entidade, [])
-        for campo in ("CODTIPOPER", "NUNOTA"):
-            m = re.search(rf"this\.{campo} IN \(([^)]*)\)", criterio or "")
-            if m:
-                valores = {v.strip() for v in m.group(1).split(",")}
-                regs = [r for r in regs if r.get(campo) in valores]
-        return iter(regs)
-
-
-@pytest.mark.django_db
-def test_importa_nota_de_entrada_ligada_ao_pedido_e_confere(criar_usuario):
-    criar_usuario("joao@empresa.com.br", codigo_sankhya="7")
-    dados = {
-        "Parceiro": [{"CODPARC": "50", "NOMEPARC": "Aço Forte", "ATIVO": "S"}],
-        "Produto": [{"CODPROD": "10", "DESCRPROD": "Cimento", "CODVOL": "SC", "ATIVO": "S"}],
-        "CabecalhoNota": [
-            {"NUNOTA": "9001", "NUMNOTA": "10", "CODPARC": "50", "CODTIPOPER": "110", "DTNEG": "01/12/2026",
-             "VLRNOTA": "1000", "CODVEND": "7", "STATUSNOTA": "L"},
-            {"NUNOTA": "9500", "NUMNOTA": "777", "CODPARC": "50", "CODTIPOPER": "201", "DTNEG": "05/12/2026",
-             "VLRNOTA": "1100", "STATUSNOTA": "L"},
-        ],
-        "ItemNota": [
-            {"NUNOTA": "9001", "SEQUENCIA": "1", "CODPROD": "10", "CODVOL": "SC", "QTDNEG": "100", "QTDENTREGUE": "100",
-             "VLRUNIT": "10", "VLRTOT": "1000"},
-            {"NUNOTA": "9500", "SEQUENCIA": "1", "CODPROD": "10", "CODVOL": "SC", "QTDNEG": "100", "VLRUNIT": "11",
-             "VLRTOT": "1100"},
-        ],
-        "CompraVendavariosPedido": [
-            {"NUNOTA": "9500", "SEQUENCIA": "1", "NUNOTAORIG": "9001", "SEQUENCIAORIG": "1", "QTDATENDIDA": "100"},
-        ],
-    }
-    exs = importacao.importar_varios(["fornecedores", "produtos", "pedidos", "notas_entrada"], cliente=ClienteFiltro(dados))
-    assert all(e.situacao == "SUCESSO" for e in exs), [(e.entidade, e.mensagem) for e in exs]
-    assert PedidoCompra.objects.count() == 1  # a nota não vira pedido
-    p = PedidoCompra.objects.get()
-    assert p.status_entrega == "ENTREGUE" and p.status_nf == "LANCADA"
-    nfi = NotaFiscalItem.objects.get()
-    assert nfi.pedido == p and nfi.pedido_item.sequencia == 1
-    d = Divergencia.objects.get()
-    assert d.tipo == "PRECO_DIFERENTE" and d.responsavel.email == "joao@empresa.com.br"
-    assert Alerta.objects.filter(tipo="DIVERGENCIA", responsavel=d.responsavel).exists()

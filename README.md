@@ -16,7 +16,6 @@ telas e fases) está no documento de planejamento do projeto.
 | Banco | PostgreSQL 16 |
 | Filas e rotinas | Celery + Redis (Celery Beat para agendamentos) |
 | Login | Google (Workspace da empresa), restrito ao domínio |
-| Integração | API Gateway oficial do Sankhya, OAuth 2.0, somente leitura |
 | Relatórios | Excel com openpyxl, PDF com WeasyPrint (no Docker a imagem já instala Pango e a fonte DejaVu) |
 | Hospedagem prevista | Google Cloud (Cloud Run, Cloud SQL, Memorystore, Cloud Storage), veja [DEPLOY.md](DEPLOY.md) |
 
@@ -27,7 +26,6 @@ backend/
   config/     configurações, URLs, Celery
   core/       modelos base, auditoria imutável, contexto da requisição
   contas/     usuários, perfis, permissões, login Google
-  sankhya/    cliente da API Sankhya (leitura), execuções e erros de sincronização
   tests/      testes automatizados (pytest)
 frontend/
   src/        telas React (login, layout com os 14 módulos, usuários, integração)
@@ -87,38 +85,12 @@ Para criar o `GOOGLE_CLIENT_ID`: Google Cloud Console > APIs e serviços >
 Credenciais > Criar credenciais > ID do cliente OAuth > Aplicativo da Web, com
 origem autorizada `http://localhost:5173` (e o domínio de produção depois).
 
-## Integração Sankhya
+## Sem integração com o Sankhya
 
-Somente leitura. O cliente (`backend/sankhya/cliente.py`) só aceita serviços de
-consulta (`loadRecords`, `loadRecord`, `loadView`) e recusa qualquer gravação.
-
-Credenciais no `.env`:
-
-- `SANKHYA_CLIENT_ID` e `SANKHYA_CLIENT_SECRET`: Portal do Desenvolvedor >
-  solução privada > componente do tipo Integrações (sandbox e produção).
-- `SANKHYA_X_TOKEN`: Sankhya Om > Configurações Gateway > Cadastrar aplicação.
-- `SANKHYA_ENV`: `sandbox` ou `producao` (as credenciais precisam ser do mesmo ambiente).
-
-A tela Integração Sankhya tem o botão "Testar conexão agora", e o worker
-verifica a conexão a cada hora.
-
-## Importação do Sankhya (Fase 1)
-
-- Ordem: empresas, obras/projetos, centros de custo, condições de pagamento,
-  fornecedores, produtos e, por último, pedidos com itens e aprovações.
-- Só entram pedidos das TOPs ativas do tipo "Pedido de compra" (tela
-  Integração Sankhya > TOPs). As TOPs da empresa já vêm cadastradas a partir do
-  mapa de fluxos (110, 101, 106, 107; notas de entrada 201, 205, 209, 214).
-- O fluxo do pedido vem da TOP; na TOP 101 (usada em dois fluxos) vem do grupo
-  macro dos produtos (05/06 = EPI e ferramentas, 08 = obras).
-- Incremental pela data de alteração (DTALTER), com sincronização manual
-  pela tela. Os nomes de entidades e campos estão em `backend/sankhya/mapeamento.py`
-  e devem ser confirmados no sandbox da empresa.
-- Aprovação: liberações (TSILIB); sem liberação, usa a situação do pedido
-  (STATUSNOTA = L). Entrega: pela quantidade entregue de cada item.
-- O comprador do pedido é ligado pelo campo "Código do comprador no Sankhya"
-  do usuário (CODVEND do pedido). O coordenador pode reatribuir, com motivo,
-  e a sincronização não desfaz.
+A integração com o Sankhya (importação, sincronização agendada, conciliação e a
+tela Integração Sankhya) foi retirada. Pedidos, requisições, fornecedores e
+demais cadastros são lançados manualmente no sistema. Os campos com código do
+Sankhya continuam nos registros já existentes, só para consulta.
 
 ## Acompanhamento (Fase 2)
 
@@ -243,31 +215,12 @@ e-mails imediatos a cada 5 minutos e resumo diário às 8h (dias úteis).
   filtros, o texto dos filtros, quem gerou e quando. O perfil Consulta vê a
   prévia mas não exporta. Cada relatório só aparece para quem vê o módulo dele.
 
-## Integração completa (Fase 6)
+## Produção (Fase 6)
 
-- **Liberações** (aba "Aprovação e financeiro" do pedido): cada liberação do
-  Sankhya (TSILIB) com quem libera, quando foi pedida e há quantos dias espera.
-  Vale para pedidos e requisições.
-- **Financeiro do pedido** (TGFFIN): parcelas a pagar do pedido e das notas
-  ligadas a ele, com vencimento, baixa e totais pago, a vencer e vencido. Só é
-  lido com `SANKHYA_LER_FINANCEIRO=true`, depois de liberar o acesso do
-  usuário de integração ao financeiro. Atualiza a cada hora.
-- **Reimportar um pedido**: o coordenador busca de novo no Sankhya um pedido,
-  as notas de entrada ligadas e o financeiro, direto da tela do pedido.
-- **Conciliação noturna** (2h30): compara pedidos, notas de entrada e
-  requisições dos últimos 90 dias (`SANKHYA_CONCILIACAO_DIAS`) e os
-  fornecedores ativos. O que falta ou tem valor diferente é reimportado na
-  hora. O que existe só no sistema fica apontado, porque nada é apagado.
-- **Monitoramento** (Integração Sankhya): banco, Redis, sinal das rotinas
-  agendadas, situação de cada rotina (em dia, atrasada, falhando), falhas e
-  erros nas últimas 24h e o histórico das conciliações.
-- **Avisos ao coordenador**: 3 falhas seguidas da mesma rotina, ou conciliação
-  com divergência ou falha, geram aviso no sino e por e-mail (uma vez por
-  ocorrência).
 - **Produção**: o `Dockerfile` da raiz gera uma imagem única (telas + API) que
   também roda o worker, o beat e as migrações. Documentos vão para um bucket
   privado do Cloud Storage (`GS_BUCKET_NAME`). Antes da virada, rode
-  `python manage.py verificar_implantacao --sankhya`. O passo a passo está em
+  `python manage.py verificar_implantacao`. O passo a passo está em
   [DEPLOY.md](DEPLOY.md).
 
 ### Dados de exemplo

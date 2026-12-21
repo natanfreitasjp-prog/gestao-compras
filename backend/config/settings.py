@@ -16,7 +16,6 @@ env = environ.Env(
     CORS_ALLOWED_ORIGINS=(list, ["http://localhost:5173"]),
     CSRF_TRUSTED_ORIGINS=(list, ["http://localhost:5173"]),
     GOOGLE_ALLOWED_DOMAINS=(list, []),
-    SANKHYA_ENV=(str, "sandbox"),
 )
 environ.Env.read_env(BASE_DIR.parent / ".env")
 
@@ -38,7 +37,6 @@ INSTALLED_APPS = [
     "corsheaders",
     "core",
     "contas",
-    "sankhya",
     "cadastros",
     "pedidos",
     "acompanhamento",
@@ -176,16 +174,6 @@ CELERY_BROKER_URL = env("REDIS_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
-
-# --- Integração Sankhya (somente leitura) ---
-SANKHYA_ENV = env("SANKHYA_ENV")  # "sandbox" ou "producao"
-SANKHYA_CLIENT_ID = env("SANKHYA_CLIENT_ID", default="")
-SANKHYA_CLIENT_SECRET = env("SANKHYA_CLIENT_SECRET", default="")
-SANKHYA_X_TOKEN = env("SANKHYA_X_TOKEN", default="")
-# Leitura do financeiro (TGFFIN) só quando o usuário de integração tiver acesso liberado.
-SANKHYA_LER_FINANCEIRO = env.bool("SANKHYA_LER_FINANCEIRO", default=False)
-# Quantos dias para trás a conciliação noturna compara (pela data de negociação).
-SANKHYA_CONCILIACAO_DIAS = env.int("SANKHYA_CONCILIACAO_DIAS", default=90)
 
 LOGGING = {
     "version": 1,
